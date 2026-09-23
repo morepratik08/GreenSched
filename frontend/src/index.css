@@ -1,0 +1,30 @@
+html {
+  min-width: 320px;
+}
+
+body {
+  min-width: 320px;
+}
+
+::selection {
+  background: #bbf7d0;
+  color: #14532d;
+}
+
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+
+::-webkit-scrollbar-track {
+  background: #f1f5f2;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #c5d2ca;
+  border-radius: 10px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #9daf9f;
+}
