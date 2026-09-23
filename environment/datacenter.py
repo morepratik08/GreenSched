@@ -36,7 +36,7 @@ class DataCenter:
         Assign a job to the specified server.
 
         Returns:
-            True  -> job assigned successfully
+            True  -> assignment successful
             False -> assignment failed
         """
 
@@ -50,8 +50,13 @@ class DataCenter:
         # Track the running job
         self.running_jobs.append(job)
 
+        # Store remaining execution time
         self._job_remaining_time[job.job_id] = job.execution_time
+
+        # Store actual simulation time when job started
         self._job_start_time[job.job_id] = self.current_time
+
+        # Store server running the job
         self._job_server[job.job_id] = server_id
 
         return True
@@ -60,65 +65,89 @@ class DataCenter:
         """
         Advance simulation time by the specified number of seconds.
 
-        Running jobs progress during this period. Jobs whose execution
-        time is completed have their resources released.
+        Running jobs progress during this period.
+        Jobs that finish during this interval release their resources.
         """
 
         if seconds < 0:
             raise ValueError("seconds cannot be negative")
 
         if seconds == 0:
-            return
+            return []
 
-        start_time = self.current_time
+        # Beginning of the current simulation interval.
+        interval_start_time = self.current_time
+
+        # Advance global simulation clock.
         self.current_time += seconds
 
         completed_now = []
 
+        # Use a copy because running_jobs can change during iteration.
         for job in list(self.running_jobs):
 
             remaining_time = self._job_remaining_time[job.job_id]
 
             if remaining_time <= seconds:
-                # Job completes during this time interval
-                completion_time = start_time + remaining_time
+                # ---------------------------------------------------------
+                # Job completes during this interval
+                # ---------------------------------------------------------
+
+                completion_time = (
+                    interval_start_time + remaining_time
+                )
 
                 server_id = self._job_server[job.job_id]
                 server = self.get_server(server_id)
 
-                # Release resources
+                # Release resources.
                 if job in server.running_jobs:
                     server.running_jobs.remove(job)
 
                 server.cpu_used -= job.cpu_required
                 server.memory_used -= job.memory_required
 
-                # Protect against floating-point negative values
+                # Protect against floating-point negative values.
                 server.cpu_used = max(0, server.cpu_used)
                 server.memory_used = max(0, server.memory_used)
 
-                # Move job from running to completed
+                # Move job from running to completed.
                 self.running_jobs.remove(job)
                 self.completed_jobs.append(job)
 
+                # Actual time when the job started.
+                job_start_time = self._job_start_time[job.job_id]
+
+                # Job generator defines deadline relative to job start.
+                absolute_deadline = (
+                    job_start_time + job.deadline
+                )
+
+                # Store completion information.
                 self._completion_records.append({
                     "job_id": job.job_id,
                     "server_id": server_id,
-                    "start_time": self._job_start_time[job.job_id],
+                    "start_time": job_start_time,
                     "completion_time": completion_time,
                     "deadline": job.deadline,
-                    "deadline_violated": completion_time > job.deadline
+                    "absolute_deadline": absolute_deadline,
+                    "deadline_violated": (
+                        completion_time > absolute_deadline
+                    )
                 })
 
                 completed_now.append(job)
 
-                # Remove internal tracking
+                # Remove internal tracking.
                 del self._job_remaining_time[job.job_id]
                 del self._job_start_time[job.job_id]
                 del self._job_server[job.job_id]
 
             else:
+                # ---------------------------------------------------------
                 # Job is still running
+                # ---------------------------------------------------------
+
                 self._job_remaining_time[job.job_id] -= seconds
 
         return completed_now
@@ -126,22 +155,6 @@ class DataCenter:
     def get_state(self):
         """
         Return the current structured state of the DataCenter.
-
-        State structure:
-        {
-            "current_time": float,
-            "servers": [
-                {
-                    "server_id": int,
-                    "cpu_utilization": float,
-                    "memory_utilization": float,
-                    "running_jobs": [job_id, ...]
-                }
-            ],
-            "running_jobs": [job_id, ...],
-            "completed_jobs": [job_id, ...],
-            "rejected_jobs": [job_id, ...]
-        }
         """
 
         return {
@@ -153,22 +166,26 @@ class DataCenter:
                     "cpu_utilization": server.get_cpu_utilization(),
                     "memory_utilization": server.get_memory_utilization(),
                     "running_jobs": [
-                        job.job_id for job in server.running_jobs
+                        job.job_id
+                        for job in server.running_jobs
                     ]
                 }
                 for server in self.servers
             ],
 
             "running_jobs": [
-                job.job_id for job in self.running_jobs
+                job.job_id
+                for job in self.running_jobs
             ],
 
             "completed_jobs": [
-                job.job_id for job in self.completed_jobs
+                job.job_id
+                for job in self.completed_jobs
             ],
 
             "rejected_jobs": [
-                job.job_id for job in self.rejected_jobs
+                job.job_id
+                for job in self.rejected_jobs
             ]
         }
 

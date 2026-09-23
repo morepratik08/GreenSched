@@ -34,7 +34,7 @@ CPU_CAPACITY = 100
 MEMORY_CAPACITY = 16
 JOBS_PER_EPISODE = 50
 
-TOTAL_TIMESTEPS = 200_000  # start small (e.g. 20_000) for a quick first run,
+TOTAL_TIMESTEPS = 50_000  # start small (e.g. 20_000) for a quick first run,
                             # increase once you've confirmed training behaves
 
 MODELS_DIR = "models"

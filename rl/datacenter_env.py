@@ -1,12 +1,12 @@
 """
-GreenSchedEnv - Gymnasium environment wrapping the GreenSched DataCenter simulator.
+GreenSchedEnv - Gymnasium environment wrapping the GreenSched DataCenter
+simulator.
 
 Owned by: Person B (RL & Evaluation track)
-Per COLLABORATION_PLAN.md, Sections 17-20.
 
-This environment does NOT reimplement scheduling logic, the DataCenter, Server,
-Job, or Energy/Renewable models. It only wraps Person A's simulator components
-and exposes them through the Gymnasium API for PPO.
+This environment does NOT reimplement scheduling logic, the DataCenter,
+Server, Job, or Energy/Renewable models. It only wraps the simulator
+components and exposes them through the Gymnasium API for PPO.
 """
 
 import numpy as np
@@ -21,24 +21,49 @@ from simulation.energy_model import EnergyModel
 
 
 # ---------------------------------------------------------------------------
-# Reward configuration - named constants per Section 20 of the collaboration
-# plan. These are an experimental design choice; tune them during training,
-# and document any change here rather than scattering magic numbers below.
+# Simulation configuration
 # ---------------------------------------------------------------------------
+
+# One second per RL step.
+#
+# This allows multiple jobs assigned to different servers to execute
+# concurrently.
+SIMULATION_TIME_STEP = 1.0
+
+
+# ---------------------------------------------------------------------------
+# Reward configuration
+# ---------------------------------------------------------------------------
+
+# Reward for successfully assigning the current job.
+ASSIGNMENT_REWARD = 0.5
+
+# EnergyModel returns energy in kWh. These values are numerically small,
+# so scale them only inside the RL reward.
+#
+# The actual reported energy_kwh values remain unchanged.
+ENERGY_REWARD_SCALE = 1000.0
+
+# Penalize grid/non-renewable energy.
 ENERGY_PENALTY_WEIGHT = 1.0
+
+# Reward energy consumption when renewable availability is high.
 RENEWABLE_REWARD_WEIGHT = 1.0
+
+# Penalize deadline violations.
 DEADLINE_PENALTY_WEIGHT = 5.0
-INVALID_ACTION_PENALTY = -2.0
-COMPLETION_REWARD = 1.0
+
+# Penalize invalid scheduling decisions.
+INVALID_ACTION_PENALTY = -1.0
 
 
 class GreenSchedEnv(gym.Env):
     """
     Gymnasium environment for the GreenSched job-scheduling problem.
 
-    Observation (fixed shape, per Section 18):
-        [per-server CPU utilization]      (num_servers,)  -- normalized 0-1
-        [per-server memory utilization]   (num_servers,)  -- normalized 0-1
+    Observation:
+        [per-server CPU utilization]      (num_servers,)
+        [per-server memory utilization]   (num_servers,)
         [renewable energy availability]   (1,)
         [current job cpu_required]        (1,)
         [current job memory_required]     (1,)
@@ -46,12 +71,19 @@ class GreenSchedEnv(gym.Env):
         [current job deadline]            (1,)
         [current simulation time]         (1,)
 
-    Action (per Section 19):
-        Discrete(num_servers) -> server_id to place the current job on
+    Action:
+        Discrete(num_servers) -> server ID to place current job on
 
-    Reward (per Section 20):
-        Weighted combination of energy cost, renewable-energy utilization,
-        deadline compliance, and validity of the chosen action.
+    Reward:
+        Weighted combination of:
+        - successful assignment
+        - grid/non-renewable energy
+        - renewable-energy availability
+        - deadline violations
+        - invalid scheduling actions
+
+    The simulation advances by SIMULATION_TIME_STEP after each scheduling
+    decision. Jobs assigned to different servers execute concurrently.
     """
 
     metadata = {"render_modes": []}
@@ -72,28 +104,62 @@ class GreenSchedEnv(gym.Env):
         self.jobs_per_episode = jobs_per_episode
         self._episode_seed = seed
 
-        # --- Gymnasium spaces --------------------------------------------
-        # cpu_util(N) + mem_util(N) + renewable(1) + job_cpu(1) + job_mem(1)
-        # + job_exec(1) + job_deadline(1) + sim_time(1)
+        # ------------------------------------------------------------------
+        # Gymnasium spaces
+        # ------------------------------------------------------------------
+
+        # CPU utilization: N
+        # Memory utilization: N
+        # Renewable availability: 1
+        # Job CPU: 1
+        # Job memory: 1
+        # Job execution time: 1
+        # Job deadline: 1
+        # Simulation time: 1
+        #
+        # Total = 2*N + 6
         obs_dim = (2 * self.num_servers) + 6
+
         self.observation_space = spaces.Box(
-            low=0.0, high=np.inf, shape=(obs_dim,), dtype=np.float32
+            low=0.0,
+            high=np.inf,
+            shape=(obs_dim,),
+            dtype=np.float32,
         )
+
+        # Action = server ID.
         self.action_space = spaces.Discrete(self.num_servers)
 
-        # --- Simulation components (rebuilt fresh on every reset) --------
+        # ------------------------------------------------------------------
+        # Simulation components
+        # ------------------------------------------------------------------
+
         self.data_center = None
         self.renewable_model = RenewableEnergyModel()
         self.energy_model = EnergyModel()
+
         self.jobs = []
         self.current_job_index = 0
-        self.current_time = 0
+        self.current_time = 0.0
 
     # ----------------------------------------------------------------------
-    def reset(self, seed=None, options=None):
-        super().reset(seed=seed)
-        use_seed = seed if seed is not None else self._episode_seed
+    # Reset
+    # ----------------------------------------------------------------------
 
+    def reset(self, seed=None, options=None):
+        """
+        Reset the environment and create a fresh DataCenter and workload.
+        """
+
+        super().reset(seed=seed)
+
+        use_seed = (
+            seed
+            if seed is not None
+            else self._episode_seed
+        )
+
+        # Create fresh servers for every episode.
         servers = [
             Server(
                 server_id=i,
@@ -102,95 +168,431 @@ class GreenSchedEnv(gym.Env):
             )
             for i in range(self.num_servers)
         ]
+
+        # Create fresh DataCenter.
         self.data_center = DataCenter(servers)
 
-        self.jobs = generate_jobs(self.jobs_per_episode, seed=use_seed, start_job_id=0)
+        # Generate reproducible workload.
+        self.jobs = generate_jobs(
+            self.jobs_per_episode,
+            seed=use_seed,
+            start_job_id=0,
+        )
+
         self.current_job_index = 0
-        self.current_time = 0
+        self.current_time = 0.0
 
         observation = self._build_observation()
         info = {}
+
         return observation, info
 
     # ----------------------------------------------------------------------
+    # Step
+    # ----------------------------------------------------------------------
+
     def step(self, action):
+        """
+        Execute one scheduling decision.
+
+        One RL step:
+
+            1. Select server for current job.
+            2. Attempt assignment.
+            3. Calculate energy for the current interval.
+            4. Advance simulation by one second.
+            5. Allow all running jobs to progress concurrently.
+            6. Detect completed jobs.
+            7. Evaluate deadline violations.
+            8. Move to next job if assignment succeeded.
+            9. Drain remaining jobs after all jobs are assigned.
+        """
+
+        # ------------------------------------------------------------------
+        # Current job
+        # ------------------------------------------------------------------
+
         job = self.jobs[self.current_job_index]
         server_id = int(action)
 
         server = self.data_center.get_server(server_id)
-        valid_action = server.can_accept_job(job.cpu_required, job.memory_required)
+
+        # Check whether selected server can accept job.
+        valid_action = server.can_accept_job(
+            job.cpu_required,
+            job.memory_required,
+        )
 
         reward = 0.0
-        info = {"valid_action": valid_action}
+
+        info = {
+            "valid_action": valid_action,
+            "simulation_time_step": SIMULATION_TIME_STEP,
+        }
+
+        # Track completion records before this step.
+        previous_completion_count = len(
+            self.data_center.get_completion_records()
+        )
+
+        # ------------------------------------------------------------------
+        # Job assignment
+        # ------------------------------------------------------------------
 
         if valid_action:
-            success = self.data_center.assign_job(job, server_id)
+
+            success = self.data_center.assign_job(
+                job,
+                server_id,
+            )
+
             if success:
-                reward += COMPLETION_REWARD
+                reward += ASSIGNMENT_REWARD
 
-                # job.execution_time and calculate_server_energy's duration
-                # both use seconds (per Interface Clarifications #5), so this
-                # is passed directly without unit conversion.
-                energy_used = self.energy_model.calculate_server_energy(
-                    server, job.execution_time
-                )
-                renewable_availability = self.renewable_model.get_renewable_availability(
-                    self.current_time
-                )
+                info["assignment_success"] = True
+                info["assigned_server"] = server_id
 
-                reward -= ENERGY_PENALTY_WEIGHT * energy_used
-                reward += RENEWABLE_REWARD_WEIGHT * renewable_availability * energy_used
-
-                projected_completion = self.current_time + job.execution_time
-                if projected_completion > job.deadline:
-                    reward -= DEADLINE_PENALTY_WEIGHT
-                    info["deadline_violation"] = True
             else:
-                # can_accept_job said yes but assign_job failed -> per
-                # Section 34, treat as an unsuccessful action, not a crash.
+                # Feasibility check passed but authoritative assignment
+                # failed.
                 reward += INVALID_ACTION_PENALTY
+
+                info["assignment_success"] = False
+
         else:
+
             reward += INVALID_ACTION_PENALTY
 
-        # advance_time() is meant to be called repeatedly as the simulation
-        # progresses (Interface Clarifications #8), not once for the whole
-        # batch. Calling it once per step (per job scheduled) satisfies that.
-        self.current_time += job.execution_time
-        self.data_center.advance_time(job.execution_time)
+            info["assignment_success"] = False
 
-        self.current_job_index += 1
-        terminated = self.current_job_index >= len(self.jobs)
+        # ------------------------------------------------------------------
+        # Energy calculation BEFORE advancing simulation
+        # ------------------------------------------------------------------
+
+        # Servers currently contain the jobs that will execute during
+        # the next simulation interval.
+        total_energy = self.energy_model.calculate_total_energy(
+            self.data_center.get_servers(),
+            SIMULATION_TIME_STEP,
+        )
+
+        # Renewable availability at the beginning of the interval.
+        renewable_availability = (
+            self.renewable_model.get_renewable_availability(
+                self.current_time
+            )
+        )
+
+        # Energy not covered by renewable energy.
+        grid_energy = total_energy * (
+            1.0 - renewable_availability
+        )
+
+        # Scale energy only for the RL reward.
+        scaled_grid_energy = (
+            grid_energy * ENERGY_REWARD_SCALE
+        )
+
+        scaled_renewable_energy = (
+            renewable_availability
+            * total_energy
+            * ENERGY_REWARD_SCALE
+        )
+
+        # Penalize grid energy.
+        reward -= (
+            ENERGY_PENALTY_WEIGHT
+            * scaled_grid_energy
+        )
+
+        # Reward energy consumption when renewable availability is high.
+        reward += (
+            RENEWABLE_REWARD_WEIGHT
+            * scaled_renewable_energy
+        )
+
+        # Physical energy values remain in kWh.
+        info["energy_kwh"] = total_energy
+        info["renewable_availability"] = renewable_availability
+        info["grid_energy_kwh"] = grid_energy
+
+        # ------------------------------------------------------------------
+        # Advance simulation
+        # ------------------------------------------------------------------
+
+        completed_jobs = self.data_center.advance_time(
+            SIMULATION_TIME_STEP
+        )
+
+        # DataCenter is authoritative for simulation time.
+        self.current_time = self.data_center.current_time
+
+        info["completed_jobs"] = len(completed_jobs)
+
+        # ------------------------------------------------------------------
+        # Deadline evaluation
+        # ------------------------------------------------------------------
+
+        completion_records = (
+            self.data_center.get_completion_records()
+        )
+
+        # Only inspect records created during this step.
+        new_completion_records = completion_records[
+            previous_completion_count:
+        ]
+
+        deadline_violations = [
+            record
+            for record in new_completion_records
+            if record["deadline_violated"]
+        ]
+
+        if deadline_violations:
+
+            reward -= (
+                DEADLINE_PENALTY_WEIGHT
+                * len(deadline_violations)
+            )
+
+        info["completed_job_records"] = new_completion_records
+
+        info["deadline_violations"] = len(
+            deadline_violations
+        )
+
+        # ------------------------------------------------------------------
+        # Move to next job
+        # ------------------------------------------------------------------
+
+        # Only advance to the next job if assignment succeeded.
+        #
+        # If assignment failed, keep the same job. The simulation has still
+        # advanced by one second, allowing resources to become available.
+        assignment_success = info.get(
+            "assignment_success",
+            False,
+        )
+
+        if assignment_success:
+            self.current_job_index += 1
+
+        # ------------------------------------------------------------------
+        # Episode termination
+        # ------------------------------------------------------------------
+
+        terminated = False
         truncated = False
 
+        # All jobs have been assigned. There may still be jobs running
+        # because execution is concurrent.
+        if self.current_job_index >= len(self.jobs):
+
+            (
+                drain_reward,
+                drain_energy,
+                drain_deadline_violations,
+                drain_records,
+            ) = self._drain_running_jobs()
+
+            reward += drain_reward
+
+            info["drain_energy_kwh"] = drain_energy
+
+            info["drain_deadline_violations"] = (
+                drain_deadline_violations
+            )
+
+            info["drain_completion_records"] = (
+                drain_records
+            )
+
+            terminated = True
+
+        # ------------------------------------------------------------------
+        # Build next observation
+        # ------------------------------------------------------------------
+
         observation = self._build_observation()
-        return observation, reward, terminated, truncated, info
+
+        return (
+            observation,
+            reward,
+            terminated,
+            truncated,
+            info,
+        )
 
     # ----------------------------------------------------------------------
+    # Drain remaining jobs
+    # ----------------------------------------------------------------------
+
+    def _drain_running_jobs(self):
+        """
+        Continue advancing the simulation until all running jobs complete.
+
+        This is used after the final job has been assigned so that concurrent
+        jobs can finish and their completion/deadline records are included.
+        """
+
+        total_drain_reward = 0.0
+        total_energy = 0.0
+        total_deadline_violations = 0
+        completed_records = []
+
+        while self.data_center.running_jobs:
+
+            previous_completion_count = len(
+                self.data_center.get_completion_records()
+            )
+
+            # --------------------------------------------------------------
+            # Calculate energy BEFORE advancing the interval.
+            # --------------------------------------------------------------
+
+            interval_energy = (
+                self.energy_model.calculate_total_energy(
+                    self.data_center.get_servers(),
+                    SIMULATION_TIME_STEP,
+                )
+            )
+
+            renewable_availability = (
+                self.renewable_model.get_renewable_availability(
+                    self.current_time
+                )
+            )
+
+            grid_energy = (
+                interval_energy
+                * (1.0 - renewable_availability)
+            )
+
+            total_energy += interval_energy
+
+            # Grid-energy penalty.
+            total_drain_reward -= (
+                ENERGY_PENALTY_WEIGHT
+                * grid_energy
+                * ENERGY_REWARD_SCALE
+            )
+
+            # Renewable-energy reward.
+            total_drain_reward += (
+                RENEWABLE_REWARD_WEIGHT
+                * renewable_availability
+                * interval_energy
+                * ENERGY_REWARD_SCALE
+            )
+
+            # --------------------------------------------------------------
+            # Advance simulation.
+            # --------------------------------------------------------------
+
+            self.data_center.advance_time(
+                SIMULATION_TIME_STEP
+            )
+
+            self.current_time = self.data_center.current_time
+
+            # --------------------------------------------------------------
+            # Collect newly completed jobs.
+            # --------------------------------------------------------------
+
+            completion_records = (
+                self.data_center.get_completion_records()
+            )
+
+            new_records = completion_records[
+                previous_completion_count:
+            ]
+
+            for record in new_records:
+
+                completed_records.append(record)
+
+                if record["deadline_violated"]:
+
+                    total_deadline_violations += 1
+
+                    total_drain_reward -= (
+                        DEADLINE_PENALTY_WEIGHT
+                    )
+
+        return (
+            total_drain_reward,
+            total_energy,
+            total_deadline_violations,
+            completed_records,
+        )
+
+    # ----------------------------------------------------------------------
+    # Observation
+    # ----------------------------------------------------------------------
+
     def _build_observation(self):
+        """
+        Construct the current RL observation.
+        """
+
         servers = self.data_center.get_servers()
-        # Server.get_cpu_utilization()/get_memory_utilization() return a
-        # 0-100 percentage (per GreenSched_Interface_Clarifications.md, #4),
-        # not a 0-1 fraction. Normalize here so the observation stays in a
-        # consistent 0-1-ish range for PPO.
-        cpu_utils = [s.get_cpu_utilization() / 100.0 for s in servers]
-        mem_utils = [s.get_memory_utilization() / 100.0 for s in servers]
+
+        # Server utilization methods return percentages from 0-100.
+        # Normalize to 0-1 for the RL observation.
+        cpu_utils = [
+            server.get_cpu_utilization() / 100.0
+            for server in servers
+        ]
+
+        mem_utils = [
+            server.get_memory_utilization() / 100.0
+            for server in servers
+        ]
+
+        # --------------------------------------------------------------
+        # Current job information
+        # --------------------------------------------------------------
 
         if self.current_job_index < len(self.jobs):
+
             job = self.jobs[self.current_job_index]
+
             job_cpu = job.cpu_required
             job_mem = job.memory_required
             job_exec = job.execution_time
             job_deadline = job.deadline
-        else:
-            # No more jobs this episode - pad with zeros.
-            job_cpu = job_mem = job_exec = job_deadline = 0.0
 
-        renewable = self.renewable_model.get_renewable_availability(self.current_time)
+        else:
+
+            # No current job remains.
+            job_cpu = 0.0
+            job_mem = 0.0
+            job_exec = 0.0
+            job_deadline = 0.0
+
+        # Renewable availability is always in [0, 1].
+        renewable = (
+            self.renewable_model.get_renewable_availability(
+                self.current_time
+            )
+        )
+
+        # --------------------------------------------------------------
+        # Final observation vector
+        # --------------------------------------------------------------
 
         obs = np.array(
             cpu_utils
             + mem_utils
-            + [renewable, job_cpu, job_mem, job_exec, job_deadline, self.current_time],
+            + [
+                renewable,
+                job_cpu,
+                job_mem,
+                job_exec,
+                job_deadline,
+                self.current_time,
+            ],
             dtype=np.float32,
         )
+
         return obs
