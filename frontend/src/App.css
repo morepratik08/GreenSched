@@ -1398,3 +1398,29 @@ tbody tr:hover {
     grid-template-columns: 1fr;
   }
 }
+
+.comparison-config-card {
+  margin-bottom: 24px;
+}
+
+.comparison-form {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr) 180px;
+  gap: 18px;
+  align-items: end;
+}
+
+.comparison-run-button {
+  width: auto;
+  height: 42px;
+}
+
+@media (max-width: 900px) {
+  .comparison-form {
+    grid-template-columns: 1fr;
+  }
+
+  .comparison-run-button {
+    width: 100%;
+  }
+}
