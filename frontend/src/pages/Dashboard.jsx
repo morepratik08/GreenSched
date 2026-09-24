@@ -1,9 +1,22 @@
+import { useEffect, useState } from "react";
 import StatCard from "../components/StatCard";
 import ServerUtilizationChart from "../charts/ServerUtilizationChart";
 import RenewableChart from "../charts/RenewableChart";
 import JobTable from "../components/JobTable";
 
 function Dashboard() {
+  const [results, setResults] = useState(null);
+
+  useEffect(() => {
+    const savedResults = localStorage.getItem(
+      "greensched_latest_results"
+    );
+
+    if (savedResults) {
+      setResults(JSON.parse(savedResults));
+    }
+  }, []);
+
   const jobs = [
     {
       id: "J101",
@@ -39,6 +52,15 @@ function Dashboard() {
     },
   ];
 
+  const completedJobs = results?.completed_jobs ?? "—";
+  const totalJobs = results?.total_jobs ?? "—";
+  const totalEnergy = results
+    ? results.total_energy_kwh.toFixed(4)
+    : "—";
+  const renewableUtilization = results
+    ? (results.renewable_utilization * 100).toFixed(1)
+    : "—";
+
   return (
     <div>
 
@@ -52,43 +74,48 @@ function Dashboard() {
 
         <div className="live-indicator">
           <span></span>
-          Simulation Ready
+          {results ? "Simulation Results Available" : "Simulation Ready"}
         </div>
       </div>
 
       <div className="stats-grid">
 
         <StatCard
-          title="Active Servers"
-          value="8"
-          unit="/ 10"
-          description="80% of available servers active"
-          icon="▦"
-          type="green"
-        />
-
-        <StatCard
-          title="Active Jobs"
-          value="24"
-          description="Jobs currently being processed"
+          title="Completed Jobs"
+          value={completedJobs}
+          unit={results ? `/ ${totalJobs}` : ""}
+          description={
+            results
+              ? `${results.deadline_violations} deadline violations`
+              : "Run a simulation to see results"
+          }
           icon="◉"
           type="blue"
         />
 
         <StatCard
+          title="Simulation Time"
+          value={results ? results.simulation_time : "—"}
+          unit={results ? " s" : ""}
+          description="Current simulation execution time"
+          icon="◷"
+          type="blue"
+        />
+
+        <StatCard
           title="Energy Consumption"
-          value="12.6"
-          unit=" kWh"
-          description="Current simulation consumption"
+          value={totalEnergy}
+          unit={results ? " kWh" : ""}
+          description="Total simulation energy consumption"
           icon="⚡"
           type="yellow"
         />
 
         <StatCard
           title="Renewable Utilization"
-          value="68"
-          unit="%"
-          description="Energy supplied by renewables"
+          value={renewableUtilization}
+          unit={results ? "%" : ""}
+          description="Energy supplied by renewable sources"
           icon="♻"
           type="green"
         />
@@ -122,4 +149,4 @@ function Dashboard() {
   );
 }
 
-export default Dashboard; 
+export default Dashboard;
