@@ -11,7 +11,10 @@ class RenewableEnergyModel:
         1.0 -> maximum renewable energy availability
     """
 
-    def __init__(self):
+    def __init__(self, constant_availability=None):
+        if constant_availability is not None and not 0 <= constant_availability <= 1:
+            raise ValueError("constant_availability must be between 0 and 1")
+        self.constant_availability = constant_availability
         # One complete renewable cycle in seconds.
         self.period = 60.0
 
@@ -28,6 +31,8 @@ class RenewableEnergyModel:
 
         if time < 0:
             raise ValueError("time cannot be negative")
+        if self.constant_availability is not None:
+            return self.constant_availability
 
         # Smooth deterministic cycle.
         availability = (

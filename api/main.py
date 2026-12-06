@@ -1,6 +1,6 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from environment.server import Server
 from environment.datacenter import DataCenter
@@ -12,6 +12,7 @@ from simulation.simulator import Simulation
 
 from schedulers.round_robin import RoundRobinScheduler
 from schedulers.greedy import GreedyLeastLoadedScheduler
+from schedulers.edf import EarliestDeadlineFirstScheduler
 
 
 app = FastAPI(
@@ -33,9 +34,15 @@ app.add_middleware(
 
 class SimulationRequest(BaseModel):
     scheduler: str = "round_robin"
-    jobs: int = 10
-    servers: int = 4
+    jobs: int = Field(default=10, ge=0)
+    servers: int = Field(default=4, ge=1)
     seed: int = 42
+    arrival_interval: float = Field(default=1, ge=0, allow_inf_nan=False)
+    horizon: float | None = Field(default=None, gt=0, allow_inf_nan=False)
+    renewable_fraction: float | None = Field(default=None, ge=0, le=1)
+    deadline_offset: float = Field(default=0, ge=-7, allow_inf_nan=False)
+    renewable_threshold: float = Field(default=0.5, ge=0, le=1)
+    urgency_margin: float = Field(default=14, ge=0, allow_inf_nan=False)
 
 
 @app.get("/")
@@ -72,7 +79,9 @@ def run_simulation(request: SimulationRequest):
     jobs = generate_jobs(
         num_jobs=request.jobs,
         seed=request.seed,
-        start_job_id=0
+        start_job_id=0,
+        arrival_interval=request.arrival_interval,
+        deadline_offset=request.deadline_offset,
     )
 
     # Select scheduler
@@ -82,13 +91,21 @@ def run_simulation(request: SimulationRequest):
     elif request.scheduler == "greedy":
         scheduler = GreedyLeastLoadedScheduler()
 
+    elif request.scheduler == "edf":
+        scheduler = EarliestDeadlineFirstScheduler()
+
+    elif request.scheduler == "renewable_edf":
+        scheduler = EarliestDeadlineFirstScheduler(
+            renewable_threshold=request.renewable_threshold, urgency_margin=request.urgency_margin,
+        )
+
     else:
         return {
-            "error": "Invalid scheduler. Use 'round_robin' or 'greedy'."
+            "error": "Invalid scheduler. Use 'round_robin', 'greedy', 'edf', or 'renewable_edf'."
         }
 
     # Create energy and renewable models
-    renewable_model = RenewableEnergyModel()
+    renewable_model = RenewableEnergyModel(constant_availability=request.renewable_fraction)
     energy_model = EnergyModel()
 
     # Create simulation
@@ -97,7 +114,8 @@ def run_simulation(request: SimulationRequest):
         scheduler=scheduler,
         jobs=jobs,
         renewable_model=renewable_model,
-        energy_model=energy_model
+        energy_model=energy_model,
+        horizon=request.horizon,
     )
 
     # Run simulation

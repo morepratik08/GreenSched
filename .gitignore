@@ -19,3 +19,6 @@ models/
 
 # Environment files
 .env
+
+# Local research brief for Bohrium
+/BOHRIUM_RESEARCH_BRIEF.md

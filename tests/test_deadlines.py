@@ -30,8 +30,8 @@ def main():
     for job in env.jobs:
         print(
             f"Job {job.job_id}: "
-            f"execution={job.execution_time}s, "
-            f"deadline={job.deadline}s"
+            f"arrival={job.arrival_time}s, "
+            f"deadline={job.absolute_deadline}s"
         )
 
     print("\n=== Completion Records ===")

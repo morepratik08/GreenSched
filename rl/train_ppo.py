@@ -1,116 +1,175 @@
-"""
-rl/train_ppo.py
+"""Train or resume the EDF timing policy using synthetic and Borg workloads."""
 
-Trains a PPO agent on GreenSchedEnv and saves the resulting policy.
+import argparse
+import hashlib
+import json
+import subprocess
+import sys
+from collections import Counter
+from datetime import datetime, timezone
+from importlib.metadata import version
+from pathlib import Path
+from time import perf_counter
 
-Owned by: Person B (RL & Evaluation track)
-Per COLLABORATION_PLAN.md, Sections 17-20.
-
-Usage:
-    python -m rl.train_ppo
-
-This imports the REAL environment.* / simulation.* modules (not mocks) -
-it will only run once Person A's DataCenter, RenewableEnergyModel,
-EnergyModel, and generate_jobs are implemented and pushed.
-"""
-
-import os
-from datetime import datetime
-
+import torch
 from stable_baselines3 import PPO
+from stable_baselines3.common.callbacks import CheckpointCallback
 from stable_baselines3.common.monitor import Monitor
-from stable_baselines3.common.utils import set_random_seed
 
 from rl.datacenter_env import GreenSchedEnv
+from rl.training_workloads import TrainingWorkloads
+from simulation.trace_workload import TraceWorkload
 
 
-# ---------------------------------------------------------------------------
-# Config - kept as simple constants for now. Move to argparse/a config file
-# later only if you find yourself needing to sweep multiple settings.
-# ---------------------------------------------------------------------------
-SEED = 42
-NUM_SERVERS = 5
-CPU_CAPACITY = 100
-MEMORY_CAPACITY = 16
-JOBS_PER_EPISODE = 50
+class TimedMonitor(Monitor):
+    def __init__(self, env, filename):
+        super().__init__(env, filename=filename, info_keywords=("workload_source",))
+        self.simulator_seconds = 0.0
+        self.steps_by_workload = Counter()
 
-TOTAL_TIMESTEPS = 50_000  # start small (e.g. 20_000) for a quick first run,
-                            # increase once you've confirmed training behaves
+    def reset(self, **kwargs):
+        start = perf_counter()
+        result = super().reset(**kwargs)
+        self.simulator_seconds += perf_counter() - start
+        return result
 
-MODELS_DIR = "models"
-LOGS_DIR = "logs"
-
-
-def make_env():
-    env = GreenSchedEnv(
-        num_servers=NUM_SERVERS,
-        cpu_capacity=CPU_CAPACITY,
-        memory_capacity=MEMORY_CAPACITY,
-        jobs_per_episode=JOBS_PER_EPISODE,
-        seed=SEED,
-    )
-    # Monitor wraps the env to log per-episode reward/length to a CSV file,
-    # which you'll want later for the paper's training-curve plot.
-    env = Monitor(env, filename=os.path.join(LOGS_DIR, "train_monitor.csv"))
-    return env
+    def step(self, action):
+        start = perf_counter()
+        result = super().step(action)
+        self.simulator_seconds += perf_counter() - start
+        self.steps_by_workload[result[-1]["workload_source"]] += 1
+        return result
 
 
-def _progress_bar_available():
+class TimedPPO(PPO):
+    update_seconds = 0.0
+
+    def train(self):
+        start = perf_counter()
+        super().train()
+        self.update_seconds += perf_counter() - start
+
+
+def positive_int(text):
+    result = int(text)
+    if result < 1:
+        raise argparse.ArgumentTypeError("expected a positive integer")
+    return result
+
+
+def cli_args():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--timesteps", type=positive_int, default=50_000, help="Additional steps for a resumed run")
+    parser.add_argument("--seed", type=int, default=42)
+    parser.add_argument("--trace", type=Path, default=Path("results/borg_workloads/train.json"))
+    parser.add_argument("--output", type=Path, help="New run directory for checkpoints, metrics and metadata")
+    parser.add_argument("--device", choices=("cpu", "cuda", "auto"), default="cpu")
+    parser.add_argument("--cpu-threads", type=positive_int, default=1)
+    parser.add_argument("--checkpoint-every", type=positive_int, default=10_000)
+    parser.add_argument("--resume", type=Path, help="Continue from a compatible model or periodic checkpoint")
+    return parser.parse_args()
+
+
+def source_sha256(path):
+    with path.open("rb") as source:
+        return hashlib.file_digest(source, "sha256").hexdigest()
+
+
+def git_revision(root):
     try:
-        import tqdm  # noqa: F401
-        import rich  # noqa: F401
-        return True
-    except ImportError:
-        return False
+        result = subprocess.run(
+            ["git", "rev-parse", "HEAD"], cwd=root, capture_output=True, text=True, check=False,
+        )
+    except FileNotFoundError:
+        return None
+    return result.stdout.strip() if result.returncode == 0 else None
 
 
-def _tensorboard_available():
-    try:
-        import tensorboard  # noqa: F401
-        return True
-    except ImportError:
-        return False
+def record_run(args, env, model, output, previous_steps, rollout_seed, elapsed):
+    root = Path(__file__).resolve().parents[1]
+    code_paths = ("rl", "simulation", "environment", "schedulers", "evaluation")
+    source_files = sorted(path for folder in code_paths for path in (root / folder).glob("*.py"))
+    steps = model.num_timesteps - previous_steps
+    metadata = {
+        "decision_mode": "edf_timing",
+        "seed": args.seed,
+        "rollout_seed": rollout_seed,
+        "device": str(model.device),
+        "cpu_threads": args.cpu_threads,
+        "trace": {"path": args.trace.as_posix(), "sha256": source_sha256(args.trace), "split": "train"},
+        "resume_from": args.resume.as_posix() if args.resume is not None else None,
+        "steps_before_run": previous_steps,
+        "requested_steps": args.timesteps,
+        "steps_this_run": steps,
+        "total_model_steps": model.num_timesteps,
+        "steps_by_workload": dict(env.steps_by_workload),
+        "training_seconds": elapsed,
+        "simulator_seconds": env.simulator_seconds,
+        "model_update_seconds": model.update_seconds,
+        "other_training_seconds": max(0.0, elapsed - env.simulator_seconds - model.update_seconds),
+        "steps_per_second": steps / elapsed,
+        "ppo": {
+            "n_steps": model.n_steps, "batch_size": model.batch_size, "n_epochs": model.n_epochs,
+            "gamma": model.gamma, "learning_rate": model.learning_rate,
+        },
+        "versions": {"python": sys.version.split()[0], **{
+            name: version(name) for name in ("stable-baselines3", "gymnasium", "torch", "numpy")
+        }},
+        "git_head": git_revision(root),
+        "source_sha256": {path.relative_to(root).as_posix(): source_sha256(path) for path in source_files},
+    }
+    (output / "run.json").write_text(json.dumps(metadata, indent=2) + "\n", encoding="utf-8")
+    return metadata
 
 
 def main():
-    os.makedirs(MODELS_DIR, exist_ok=True)
-    os.makedirs(LOGS_DIR, exist_ok=True)
+    args = cli_args()
+    if not args.trace.is_file():
+        raise SystemExit(f"Borg training data missing: {args.trace}. Run python -m evaluation.borg_workloads first.")
+    workloads = TrainingWorkloads(TraceWorkload.load(args.trace))
+    if args.device == "cuda" and not torch.cuda.is_available():
+        raise SystemExit("CUDA is unavailable. Use --device cpu.")
+    torch.set_num_threads(args.cpu_threads)
 
-    set_random_seed(SEED)
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    output = args.output or Path("results/ppo") / f"seed_{args.seed}_{stamp}"
+    if output.exists() and any(output.iterdir()):
+        raise SystemExit(f"Choose an empty --output directory to preserve the existing run: {output}")
+    output.mkdir(parents=True, exist_ok=True)
 
-    env = make_env()
-
-    tb_log = LOGS_DIR if _tensorboard_available() else None
-    if tb_log is None:
-        print("Note: tensorboard not installed, skipping TensorBoard logging "
-              "(pip install tensorboard to enable it). Monitor CSV logging "
-              "will still work.")
-
-    model = PPO(
-        "MlpPolicy",
-        env,
-        verbose=1,
-        seed=SEED,
-        tensorboard_log=tb_log,
+    env = TimedMonitor(
+        GreenSchedEnv(edf_timing=True, episode_factory=workloads), str(output / "train.monitor.csv"),
     )
-
-    print(f"Starting training for {TOTAL_TIMESTEPS} timesteps...")
-    show_progress = _progress_bar_available()
-    if not show_progress:
-        print("Note: tqdm/rich not installed, skipping progress bar "
-              "(pip install stable-baselines3[extra] to enable it).")
-    model.learn(total_timesteps=TOTAL_TIMESTEPS, progress_bar=show_progress)
-
-    timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-    save_path = os.path.join(MODELS_DIR, f"ppo_greensched_{timestamp}")
-    model.save(save_path)
-    print(f"Training complete. Model saved to: {save_path}.zip")
-
-    # Also save a stable "latest" copy so evaluate_ppo.py doesn't need to
-    # know the timestamped filename.
-    latest_path = os.path.join(MODELS_DIR, "ppo_greensched_latest")
-    model.save(latest_path)
-    print(f"Also saved as: {latest_path}.zip")
+    try:
+        if args.resume is not None:
+            model = TimedPPO.load(args.resume, env=env, device=args.device, seed=args.seed)
+        else:
+            model = TimedPPO(
+                "MlpPolicy", env, device=args.device, seed=args.seed,
+                n_steps=512, batch_size=64, n_epochs=5, gamma=0.995, verbose=1,
+            )
+        previous_steps = model.num_timesteps
+        rollout_seed = args.seed
+        if args.resume is not None:
+            rollout_seed = (args.seed + previous_steps + 1) % 2**32
+            model.set_random_seed(rollout_seed)
+        model.update_seconds = 0.0
+        callbacks = CheckpointCallback(
+            save_freq=args.checkpoint_every, save_path=str(output / "checkpoints"), name_prefix="ppo",
+        )
+        print(f"Training seed {args.seed} on {model.device} for {args.timesteps} steps, output {output}", flush=True)
+        start = perf_counter()
+        model.learn(
+            total_timesteps=args.timesteps, callback=callbacks,
+            reset_num_timesteps=args.resume is None, log_interval=20,
+        )
+        elapsed = perf_counter() - start
+        model.save(output / "model")
+        summary = record_run(args, env, model, output, previous_steps, rollout_seed, elapsed)
+        print(f"Completed {summary['steps_this_run']} steps in {elapsed:.1f} s "
+              f"({summary['steps_per_second']:.0f} steps/s)", flush=True)
+    finally:
+        env.close()
 
 
 if __name__ == "__main__":
