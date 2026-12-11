@@ -116,6 +116,51 @@ def test_training_workload_factory_is_seeded_and_refuses_a_held_out_split():
         TrainingWorkloads(TraceWorkload("test", 0, 300_000_000, 400_000_000, tasks))
 
 
+def test_queue_features_include_pending_jobs_and_age_of_oldest_wait():
+    jobs = [
+        Job(1, 100, 16, deadline=20, work_required=3),
+        Job(2, 100, 16, arrival_time=1, deadline=5, work_required=1),
+    ]
+    env = GreenSchedEnv(num_servers=1, edf_timing=True, queue_features=True, horizon=6)
+    observation, _ = env.reset(options={"jobs": jobs})
+    assert observation.shape == (9,)
+    assert observation[-2:] == pytest.approx([1 / 50, 0])
+
+    env.step(0)
+    observation, *_ = env.step(env.wait_action)
+    assert env.dispatch_request is None
+    assert observation[-2:] == pytest.approx([1 / 50, 1 / 180])
+
+    env.step(env.wait_action)
+    observation, *_ = env.step(0)
+    assert observation[-2:] == pytest.approx([0, 0])
+
+
+def test_extended_borg_changes_some_borg_episodes_and_reuses_existing_synthetic_cases():
+    tasks = tuple(
+        TraceTask(index, 0, index * 5_000_000, index * 5_000_000, (index + 2) * 5_000_000, 0.2, 0.1)
+        for index in range(150)
+    )
+    trace = TraceWorkload("train", 0, 750_000_000, 900_000_000, tasks)
+    short = TrainingWorkloads(trace)
+    extended = TrainingWorkloads(trace, extended_borg=True)
+
+    sources = set()
+    for seed in range(30):
+        before, after = short(seed), extended(seed)
+        sources.add(after["workload_source"])
+        if after["workload_source"] == "borg_train_extended":
+            assert len(after["jobs"]) == 120
+            assert after["horizon"] == trace.evaluation_horizon()
+            assert before["workload_source"] == "borg_train"
+        else:
+            assert (after["workload_source"], after["horizon"]) == (before["workload_source"], before["horizon"])
+            assert [job.scheduler_request() for job in after["jobs"]] == [
+                job.scheduler_request() for job in before["jobs"]
+            ]
+    assert sources == {"synthetic", "borg_train", "borg_train_extended"}
+
+
 def main():
     print("Creating GreenSchedEnv...")
 

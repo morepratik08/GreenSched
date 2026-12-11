@@ -46,19 +46,23 @@ class TestCase:
         return RenewableEnergyModel(constant_availability=self.renewable_fraction)
 
 
-def held_out_cases(trace):
-    if trace.split != "test":
-        raise ValueError("The evaluation requires the held-out Borg test window")
+def paired_cases(trace, seeds):
     for scenario in SCENARIOS:
-        for seed in TEST_SEEDS:
+        for seed in seeds:
             yield TestCase(
                 "synthetic", f"{scenario.load}_{scenario.deadlines}_{scenario.profile}",
                 scenario.profile, seed, tuple(workload(scenario, seed)), HORIZON, scenario.renewable_fraction,
             )
-    for seed in TEST_SEEDS:
+    for seed in seeds:
         jobs = tuple(trace.replay_jobs(seed=seed))
         for profile, renewable_fraction in (("flat", 0.5), ("varying", None)):
             yield TestCase("borg", profile, profile, seed, jobs, trace.evaluation_horizon(), renewable_fraction)
+
+
+def held_out_cases(trace):
+    if trace.split != "test":
+        raise ValueError("The evaluation requires the held-out Borg test window")
+    yield from paired_cases(trace, TEST_SEEDS)
 
 
 def evaluate_heuristic(case, scheduler):
@@ -69,23 +73,38 @@ def evaluate_heuristic(case, scheduler):
     ).run()
 
 
-def evaluate_ppo(case, model):
+def evaluate_timing(case, model, *, dispatch_guard=None, queue_features=False):
+    if model is None and dispatch_guard is None:
+        raise ValueError("The guard-only policy requires a dispatch guard")
     env = GreenSchedEnv(
         num_servers=SERVER_COUNT, edf_timing=True, horizon=case.horizon,
-        renewable_model=case.renewable_model(),
+        renewable_model=case.renewable_model(), dispatch_guard=dispatch_guard,
+        queue_features=queue_features,
     )
     try:
         observation, _ = env.reset(options={"jobs": case.jobs})
-        if model.action_space != env.action_space or model.observation_space != env.observation_space:
+        if model is not None and (model.action_space != env.action_space or model.observation_space != env.observation_space):
             raise ValueError("Checkpoint is incompatible with the EDF timing environment")
         for _ in range(ceil(case.horizon)):
-            action, _ = model.predict(observation, deterministic=True)
+            # Without a feasible job, both timing actions advance the same simulator state.
+            action = (env.wait_action if model is None or env.dispatch_request is None
+                      else model.predict(observation, deterministic=True)[0])
             observation, _, terminated, truncated, info = env.step(action)
             if terminated or truncated:
                 return info["episode_results"]
-        raise RuntimeError(f"PPO failed to reach the agreed horizon for {case.scenario}")
+        raise RuntimeError(f"Timing policy failed to reach the agreed horizon for {case.scenario}")
     finally:
         env.close()
+
+
+def evaluation_row(case, policy, result):
+    if result["total_jobs"] != len(case.jobs) or result["simulation_time"] != case.horizon:
+        raise ValueError(f"{policy} did not use the common workload horizon for {case.scenario}")
+    return {
+        "dataset": case.dataset, "scenario": case.scenario, "renewable_profile": case.profile,
+        "case_seed": case.seed, "policy": policy, "horizon_s": case.horizon,
+        "on_time_jobs": result["on_time_jobs"], **result_metrics(result),
+    }
 
 
 def run_benchmark(cases, models, settings):
@@ -99,15 +118,8 @@ def run_benchmark(cases, models, settings):
         results = {
             name: evaluate_heuristic(case, heuristic) for name, heuristic in zip(HEURISTIC_NAMES, heuristics)
         }
-        results.update((f"ppo_{seed}", evaluate_ppo(case, model)) for seed, model in models.items())
-        for policy, result in results.items():
-            if result["total_jobs"] != len(case.jobs) or result["simulation_time"] != case.horizon:
-                raise ValueError(f"{policy} did not use the common workload horizon for {case.scenario}")
-            rows.append({
-                "dataset": case.dataset, "scenario": case.scenario, "renewable_profile": case.profile,
-                "case_seed": case.seed, "policy": policy, "horizon_s": case.horizon,
-                "on_time_jobs": result["on_time_jobs"], **result_metrics(result),
-            })
+        results.update((f"ppo_{seed}", evaluate_timing(case, model)) for seed, model in models.items())
+        rows.extend(evaluation_row(case, policy, result) for policy, result in results.items())
     return rows
 
 
@@ -265,27 +277,12 @@ def file_sha256(path):
         return hashlib.file_digest(source, "sha256").hexdigest()
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--ppo-root", type=Path, default=Path("results/ppo"))
-    parser.add_argument("--borg-test", type=Path, default=Path("results/borg_workloads/test.json"))
-    parser.add_argument("--heuristic-study", type=Path, default=Path("results/synthetic_heuristics/study.json"))
-    parser.add_argument("--output", type=Path, default=Path("results/held_out_evaluation"))
-    args = parser.parse_args()
-
-    import torch
+def load_frozen_ppo_models(root):
     from stable_baselines3 import PPO
 
-    torch.set_num_threads(1)
-    heuristic_study = json.loads(args.heuristic_study.read_text(encoding="utf-8"))
-    if tuple(heuristic_study["test_seeds"]) != TEST_SEEDS:
-        raise ValueError("The frozen heuristic study and evaluation seeds do not match")
-    settings = heuristic_study["selected_rule"]
-    trace = TraceWorkload.load(args.borg_test)
-    cases = tuple(held_out_cases(trace))
     models, fingerprints = {}, []
     for seed in MODEL_SEEDS:
-        run = args.ppo_root / f"edf_timing_seed_{seed}"
+        run = root / f"edf_timing_seed_{seed}"
         metadata = json.loads((run / "run.json").read_text(encoding="utf-8"))
         if metadata["seed"] != seed or metadata["decision_mode"] != "edf_timing" or metadata["trace"]["split"] != "train":
             raise ValueError(f"Training metadata is inconsistent for seed {seed}")
@@ -296,6 +293,27 @@ def main():
         models[seed] = model
         fingerprints.append({"seed": seed, "path": checkpoint.as_posix(), "sha256": file_sha256(checkpoint),
                              "trained_steps": model.num_timesteps})
+    return models, fingerprints
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--ppo-root", type=Path, default=Path("results/ppo"))
+    parser.add_argument("--borg-test", type=Path, default=Path("results/borg_workloads/test.json"))
+    parser.add_argument("--heuristic-study", type=Path, default=Path("results/synthetic_heuristics/study.json"))
+    parser.add_argument("--output", type=Path, default=Path("results/held_out_evaluation"))
+    args = parser.parse_args()
+
+    import torch
+
+    torch.set_num_threads(1)
+    heuristic_study = json.loads(args.heuristic_study.read_text(encoding="utf-8"))
+    if tuple(heuristic_study["test_seeds"]) != TEST_SEEDS:
+        raise ValueError("The frozen heuristic study and evaluation seeds do not match")
+    settings = heuristic_study["selected_rule"]
+    trace = TraceWorkload.load(args.borg_test)
+    cases = tuple(held_out_cases(trace))
+    models, fingerprints = load_frozen_ppo_models(args.ppo_root)
 
     print(f"Evaluating {len(cases)} paired cases with {len(HEURISTIC_NAMES) + len(models)} policies on CPU", flush=True)
     rows = run_benchmark(cases, models, settings)

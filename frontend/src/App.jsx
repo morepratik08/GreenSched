@@ -12,7 +12,9 @@ import Comparison from "./pages/Comparison";
 import "./App.css";
 
 function App() {
-  const [activePage, setActivePage] = useState("Dashboard");
+  const [activePage, setActivePage] = useState(
+    () => window.location.hash === "#comparison" ? "Comparison" : "Dashboard",
+  );
 
   const renderPage = () => {
     switch (activePage) {

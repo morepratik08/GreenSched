@@ -1,0 +1,158 @@
+.saved-replay {
+  margin-bottom: 24px;
+}
+
+.simulation-card.saved-replay h3 {
+  margin-bottom: 5px;
+}
+
+.saved-replay p {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.replay-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 12px;
+  margin: 16px 0;
+}
+
+.saved-replay .replay-controls .form-group {
+  margin: 0;
+}
+
+.replay-timeline {
+  margin-top: 20px;
+}
+
+.replay-timeline .replay-controls {
+  justify-content: space-between;
+  align-items: center;
+}
+
+.replay-track-label,
+.replay-axis {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 13px;
+}
+
+.replay-track-label span,
+.replay-axis {
+  color: var(--muted);
+}
+
+.replay-profile {
+  display: flex;
+  align-items: flex-end;
+  height: 56px;
+  margin-top: 5px;
+  background: #f0fdf4;
+  border-bottom: 1px solid var(--border);
+  overflow: hidden;
+}
+
+.replay-profile > span {
+  flex: 1;
+  background: #72b596;
+}
+
+.replay-axis {
+  margin-top: 3px;
+}
+
+.replay-lane {
+  margin-top: 16px;
+}
+
+.replay-track {
+  position: relative;
+  height: 18px;
+  margin-top: 5px;
+  background: #f3f5f4;
+  border-radius: 4px;
+}
+
+.replay-track > span {
+  position: absolute;
+  top: 2px;
+  bottom: 2px;
+}
+
+.replay-wait {
+  background: #d4b575;
+}
+
+.replay-run {
+  background: #246b52;
+}
+
+.replay-deadline {
+  border-left: 2px dashed #b42318;
+}
+
+.replay-track > .replay-deadline {
+  top: 0;
+  bottom: 0;
+}
+
+.replay-event {
+  background: #fff;
+  border: 2px solid #31453e;
+}
+
+.replay-track > .replay-event {
+  width: 8px;
+  height: 8px;
+  top: 50%;
+  bottom: auto;
+  transform: translate(-50%, -50%);
+}
+
+.replay-arrival {
+  border-radius: 50%;
+}
+
+.replay-start {
+  background: #31453e;
+}
+
+.replay-finish {
+  background: #246b52;
+  border-color: #246b52;
+  border-radius: 50%;
+}
+
+.replay-track > .replay-arrival {
+  top: 2px;
+}
+
+.replay-track-label .replay-late-label {
+  color: #b42318;
+}
+
+.replay-track-label .replay-on-time-label {
+  color: #246b52;
+}
+
+.replay-legend,
+.replay-legend span {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.replay-legend {
+  gap: 14px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.replay-legend i {
+  width: 11px;
+  height: 11px;
+}

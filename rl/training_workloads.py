@@ -8,15 +8,18 @@ from simulation.renewable_model import RenewableEnergyModel
 
 
 TRACE_JOBS_PER_EPISODE = 50
+LONG_TRACE_JOBS_PER_EPISODE = 120
 
 
 class TrainingWorkloads:
-    def __init__(self, trace):
+    def __init__(self, trace, *, extended_borg=False):
         if trace.split != "train":
-            raise ValueError("PPO training requires the Borg training split")
-        if len(trace.tasks) < TRACE_JOBS_PER_EPISODE:
-            raise ValueError(f"PPO training needs at least {TRACE_JOBS_PER_EPISODE} Borg tasks")
+            raise ValueError("Policy training requires the Borg training split")
+        required_jobs = LONG_TRACE_JOBS_PER_EPISODE if extended_borg else TRACE_JOBS_PER_EPISODE
+        if len(trace.tasks) < required_jobs:
+            raise ValueError(f"Policy training needs at least {required_jobs} Borg tasks")
         self.trace = trace
+        self.extended_borg = extended_borg
 
     def __call__(self, seed):
         rng = random.Random(seed)
@@ -31,11 +34,18 @@ class TrainingWorkloads:
                 "workload_source": "synthetic",
             }
 
-        jobs = self.trace.sample_training_jobs(TRACE_JOBS_PER_EPISODE, seed=rng.getrandbits(64))
-        horizon = ceil(jobs[-1].arrival_time) + self.trace.max_service_budget + len(jobs)
+        block_seed = rng.getrandbits(64)
+        renewable_fraction = rng.choice((0.5, None))
+        # A quarter of Borg episodes use longer blocks and the full replay horizon.
+        use_long_block = self.extended_borg and rng.randrange(4) == 0
+        num_jobs = LONG_TRACE_JOBS_PER_EPISODE if use_long_block else TRACE_JOBS_PER_EPISODE
+        jobs = self.trace.sample_training_jobs(num_jobs, seed=block_seed)
+        horizon = self.trace.evaluation_horizon() if use_long_block else (
+            ceil(jobs[-1].arrival_time) + self.trace.max_service_budget + len(jobs)
+        )
         return {
             "jobs": jobs,
             "horizon": horizon,
-            "renewable_model": RenewableEnergyModel(rng.choice((0.5, None))),
-            "workload_source": "borg_train",
+            "renewable_model": RenewableEnergyModel(renewable_fraction),
+            "workload_source": "borg_train_extended" if use_long_block else "borg_train",
         }

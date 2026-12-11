@@ -19,6 +19,7 @@
 | Baseline and heuristic | A baseline is a reference method used for comparison. A heuristic is a practical rule for making decisions, such as starting the waiting job with the earliest deadline. |
 | Round Robin, Greedy Least Loaded, and EDF | Round Robin rotates among servers that can run a job. Greedy Least Loaded picks the feasible server with the lowest current load. Earliest Deadline First (EDF) gives the next scheduling opportunity to the feasible job due soonest. |
 | Renewable threshold and urgency margin | The threshold is the renewable level at which the rule is willing to start flexible work. The urgency margin is the time left before a deadline at which the rule stops deliberately waiting. |
+| Dispatch guard | A rule that can override a wait decision when the selected job is close to its deadline or has already waited too long. It applies when a server has room to start the job. |
 
 ### Simulation and machine learning
 
@@ -76,7 +77,10 @@ Codex will implement, test, and document the phases below. Check off a phase aft
 - [x] **Phase 3. Build authentic workload scenarios from Google Borg.** Imported 350 real tasks from three chronological windows in ClusterData2011, with no source job collection shared across splits. Verified training-block sampling and replay of the prepared scenarios. [Borg importer](evaluation/borg_workloads.py)
 - [x] **Phase 4. Retrain PPO and choose the compute environment.** Aligned PPO's selector and placement rules with the EDF timing comparison. Trained three seeds on mixed synthetic and Borg workloads on the local CPU. Saved periodic checkpoints and per-run metadata, verified that a checkpoint resumes, and checked the models on validation scenarios. [Training entry point](rl/train_ppo.py)
 - [x] **Phase 5. Evaluate on held-out scenarios.** Completed 700 policy runs over 100 matched scenarios, kept all three PPO seeds, and generated per-run metrics, scenario summaries, and plots. [Held-out evaluation runner](evaluation/ppo_evaluation.py)
-- [ ] **Phase 6. Prepare the professor demo and report.** Connect validated results to the dashboard or demo view. Show a saved job timeline, verify the demo can be replayed, and document the experiments and limitations. **Deliverable:** a runnable showcase, reproducible benchmark results, and a report or paper draft.
+- [x] **Phase 5A. Stabilize waiting.** Added the optional dispatch guard and logged whether deadline urgency or queue age triggered each override. Completed 450 runs comparing three frozen PPO seeds with and without the guard, immediate EDF, renewable EDF, and the guard alone. The guard restored completions for seed 44, while that seed still fell below the on-time target in one scenario. [Guard validation runner](evaluation/wait_guard_validation.py)
+- [x] **Phase 5B. Improve and compare the learning policies.** Trained nine CPU checkpoints for the guarded PPO control, augmented PPO, and augmented DQN. Evaluated all nine on the 50 Phase 5A validation cases with the same guard and reported the mean and worst seed. The guarded PPO control passed the service screen in two seeds. Each augmented family passed in one seed. [Validation comparison](evaluation/model_improvement.py)
+- [x] **Phase 5C. Run a fresh confirmation benchmark.** Completed 1,200 paired policy runs at frozen settings on fresh synthetic seeds and a separate Borg window. Guarded PPO and augmented DQN each met the service target in two of three seeds, and augmented PPO met it in one of three. [Confirmation runner](evaluation/confirmation.py)
+- [x] **Phase 6. Prepare the professor demo and report.** Connected two saved EDF scenarios to the dashboard, verified the live outputs against the saved benchmark, and captured backup screenshots. Documented the experiment, all confirmation seeds, and limitations. [Research report](PROJECT_REPORT.md)
 - [ ] **Optional phase 7. Pilot an advisory integration.** If the benchmark justifies a testbed, log PPO recommendations in shadow mode before allowing any influence on real scheduling. **Deliverable:** a testbed evaluation of placement or queue recommendations.
 
 ## Job progress and deadline handling
@@ -157,12 +161,67 @@ The final benchmark matched four heuristic policies and three frozen PPO checkpo
 
 Under the tested settings, PPO's results depended on the training seed, and the EDF baseline was more consistent. Run `python -m evaluation.ppo_evaluation` to reproduce the comparison. It writes `runs.csv`, `summary.csv`, `report.md`, `study.json`, and the two results plots under `results/held_out_evaluation/`. [Evaluation runner](evaluation/ppo_evaluation.py)
 
+## Model improvement before the demo
+
+The held-out benchmark identified two priorities. Seeds 42 and 43 behaved much like immediate EDF, leaving little energy benefit. Seed 44 completed 1,680 of 2,880 synthetic jobs and none of the 1,640 job instances in the Borg replays. Meanwhile, renewable EDF cut synthetic grid electricity per completed job by 2.4% and reduced on-time completion from 93.1% to 92.1%. The improvement work will first address reliability, then test whether learning preserves service while shifting work to renewable periods.
+
+The dispatch guard overrides a proposed wait when a feasible job has 18 seconds or less until its deadline or has already spent 10 seconds in the queue. In the first Borg validation diagnostic, it raised seed 44 from 0 to 51 completions. Seed 44 finished 39 jobs on time versus 40 for EDF, at the same grid Wh per completed job.
+
+The full validation compared 40 synthetic cases and 10 replays of the same Borg validation window. It confirmed that the guard improved seed 44's service while leaving seeds 42 and 43 unchanged in these cases. The original held-out results remain the reference for the original policies.
+
+| Validation workload | Seed 44 completed without guard | Seed 44 completed with guard | Guarded seed 44 on time | Immediate EDF on time |
+| --- | ---: | ---: | ---: | ---: |
+| Synthetic | 819 / 1,440 | 1,440 / 1,440 | 94.2% | 94.9% |
+| Borg replays | 0 / 510 | 510 / 510 | 76.1% | 77.3% |
+
+Guarded seed 44 used 1.6% less pooled grid electricity per completed job on synthetic validation, with essentially unchanged grid use per completed job in the Borg replays. In the high-load synthetic scenario with tight deadlines and varying renewable supply, its on-time rate fell 3.9 percentage points below EDF, outside the two-point service target. Use this scenario to check whether retraining or DQN improves service while retaining any energy benefit.
+
+Run `python -m evaluation.wait_guard_validation` on CPU to regenerate the per-run metrics, scenario summaries, and service screen in `results/wait_guard_validation/`. [Dispatch guard](schedulers/dispatch_guard.py) · [Guard validation runner](evaluation/wait_guard_validation.py)
+
+### Phase 5B experiment design
+
+Each model family trained on CPU for 50,176 simulator steps per seed across three seeds. The guarded PPO control kept the original observation and short Borg episodes. The augmented PPO and DQN policies added queue size and the oldest queued job's waiting time. Each Borg episode had a 25% chance of using a 120-task training block and the full replay horizon. The two augmented algorithms used the same workload seed streams, dispatch guard, and reward. The control measures the combined change in observation and episode length.
+
+Run `python -m rl.train_ppo --device cpu --algorithm ppo --variant guarded --seed 42 --timesteps 50176 --output results/model_improvement/training/ppo_guarded_seed_42` for the control. Use `--variant guarded_augmented` for augmented PPO and add `--algorithm dqn` for DQN. Set the output directory to `<algorithm>_<variant>_seed_<seed>` under `results/model_improvement/training/` for seeds 42, 43, and 44. Run `python -m evaluation.model_improvement` to compare all nine checkpoints against the Phase 5A references on the same validation cases. [Training entry point](rl/train_ppo.py) · [Validation comparison](evaluation/model_improvement.py)
+
+### Phase 5B validation results
+
+| Model family | Seeds meeting the service target | Worst on-time gap versus EDF | Mean synthetic grid Wh per completed job versus EDF | Mean Borg grid Wh per completed job versus EDF |
+| --- | ---: | ---: | ---: | ---: |
+| Guarded PPO control | 2 / 3 | −3.89 pp | −0.52% | −0.02% |
+| Augmented guarded PPO | 1 / 3 | −5.56 pp | +0.09% | +0.02% |
+| Augmented guarded DQN | 1 / 3 | −3.89 pp | −0.44% | +0.02% |
+
+All nine checkpoints avoided zero-completion runs. The guarded PPO control had the strongest seed-level service results. The two augmented families each fell short on high-load cases in two seeds, and neither improved the control's validation trade-off. Keep EDF as the reliable reference. In Phase 5C, compare frozen policies on fresh scenarios and retain the full seed spread. Details are in `results/model_improvement/validation/report.md`, `family_summary.csv`, and `service_screen.csv`.
+
+### Phase 5C confirmation checkpoint
+
+- [x] Choose the confirmation protocol before scoring any models. Replay synthetic seeds 200–209, which are outside the training and earlier evaluation seed ranges. Use a Borg arrival window at trace seconds 18,000–18,900, immediately after the original test observation window, with follow-up through second 20,600. Exclude candidate collections shared with the earlier splits. Ten deadline assignments and both renewable profiles replay this one window.
+- [x] Keep immediate EDF, renewable EDF, and guard-only as references. Confirm all three Phase 5B families with all three seeds per family using their saved checkpoints. Guard thresholds, renewable EDF settings, and the two-percentage-point service tolerance carry over from validation.
+- [x] Implement and freeze the runner. Saved seed 200 with 120 matched policy runs and the study manifest. All 43 existing tests passed.
+- [x] Complete all ten seeds on CPU. Verified 100 matched cases across 12 policies, independently recalculated the service screen, and saved the final report and CSVs.
+
+From the repository root, run `python -m evaluation.confirmation --max-new-seeds 1` for one new seed, or `python -m evaluation.confirmation` to finish. The runner writes the input manifest before evaluation and saves each complete 120-run batch under `results/confirmation/checkpoints/`. The same command reuses completed batches after an interruption. The final CSVs and report are generated after all ten batches are available. Keep the local `results/` directory to preserve the Phase 5B model files and Phase 5C checkpoints. [Confirmation runner](evaluation/confirmation.py)
+
+### Phase 5C confirmation results
+
+| Model family | Seeds meeting the service target | Worst on-time gap versus EDF |
+| --- | ---: | ---: |
+| Guarded PPO control | 2 / 3 | −5.28 pp |
+| Augmented guarded PPO | 1 / 3 | −8.61 pp |
+| Augmented guarded DQN | 2 / 3 | −7.50 pp |
+
+The service target requires at least as many completions as immediate EDF and an on-time rate within two percentage points of EDF in each scenario, pooling ten repetitions per scenario. Every policy completed jobs in every run. Of the checkpoints that passed, guarded PPO seed 44 had the largest synthetic grid electricity reduction at 1.01% per completed job. Passing DQN seeds saved 0.52–0.56% on synthetic cases. Grid electricity per completed job was unchanged to two decimal places or slightly higher on Borg for all passing checkpoints. The 20 Borg replays came from one 100-task window with simulated deadlines and renewable availability.
+
+Renewable EDF reduced synthetic grid electricity per completed job by 2.58% overall. In the high-load case with tight deadlines and varying renewable availability, it reduced on-time completion from 85.56% to 78.06% and missed the service target. The benchmark supports immediate EDF as the reference and shows that the learned policies' service results depend on the training seed. See `results/confirmation/report.md` for all passing policies and `service_screen.csv` for the scenarios where policies fell short.
+
 ## Professor demo and results presentation
 
-1. **Open with one reproducible simulation demo.** Start from a saved five-server scenario. Show the renewable signal and the job timeline in simulated time. Use the same incoming jobs and renewable profile to play EDF and the renewable-aware rule side by side. Add PPO once its benchmark results are available. Use a timeline with job arrival, start, deadline, and completion markers so the audience can see why a job waited or finished late.
-2. **Show what happens at a deadline.** Highlight a job that waits and still finishes on time, and an overdue job that keeps running until it finishes. Use a second saved case if one run does not contain both behaviors.
-3. **Present the full benchmark after the demo.** Show a summary table and a chart with grid kWh per completed job on one axis and on-time completion on the other. Include completion counts and queue delays. Summarize results across repeated runs and show at least one scenario where deferral helps little or hurts service, if observed. The saved demo illustrates the decisions. The repeated runs support the research conclusions.
-4. **Close with the practical takeaway.** State when the simple rule helps, whether PPO adds value, and which results came from synthetic or trace-derived workloads. Keep a recording or screenshots of the demo as a backup.
+1. **Open the Comparison page and run the low-load replay.** The dashboard compares four heuristics and three learned policy variants with 36 jobs, five servers, and the same 240-second renewable profile. The default EDF timelines for seed 100 show a job that waits for more renewable power and still finishes on time.
+2. **Switch to the high-load replay.** Seed 200 shows a job that finishes on time under immediate EDF and keeps running past its deadline under renewable EDF. Use the job timeline to point out arrival, start, deadline, and completion.
+3. **Present the full benchmark.** Use the Phase 5C results and the complete PPO and DQN seed table to explain energy savings, service, and workload limits. [Research report and demo runbook](PROJECT_REPORT.md)
+
+The replay matches the original completion records for seed 100 and the confirmation metrics for seed 200. Browser-tested backup screenshots are saved under `results/demo/`.
 
 ## End product
 
@@ -177,4 +236,4 @@ Treat PPO as an advisory policy for the existing scheduler. Start in shadow mode
 
 ## Follow-on work
 
-Once the baseline comparison is reproducible, test how the policies handle more long-running jobs than expected. If duration estimates are added, give every policy access to the same estimates and measure the effect of prediction error. Test irregular renewable traces and forecast errors if a forecast-based policy is added. Keep DQN and server sleep or consolidation as separate extensions.
+Once the improved policy comparison is reproducible, test how the policies handle more long-running jobs than expected. If duration estimates are added, give every policy access to the same estimates and measure the effect of prediction error. Test irregular renewable traces and forecast errors if a forecast-based policy is added. Server sleep and consolidation remain separate extensions.

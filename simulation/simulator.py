@@ -71,6 +71,11 @@ class Simulation:
     def pending_request(self, job_id):
         return self._pending[job_id].scheduler_request()
 
+    def queue_summary(self):
+        oldest = next(iter(self._pending.values()), None)
+        oldest_age = self.current_time - oldest.arrival_time if oldest is not None else 0.0
+        return len(self._pending), oldest_age
+
     @property
     def finished(self):
         return self.current_time >= self.horizon

@@ -1,5 +1,7 @@
 """Gymnasium adapter for the shared GreenSched simulator."""
 
+from collections import Counter
+
 import gymnasium as gym
 import numpy as np
 from gymnasium import spaces
@@ -22,6 +24,7 @@ INVALID_ACTION_PENALTY = -1.0
 COMPLETION_REWARD = 0.5
 UNFINISHED_JOB_PENALTY = 5.0
 DEADLINE_NORMALIZATION_SECONDS = 180.0
+QUEUE_NORMALIZATION_JOBS = 50.0
 
 
 class GreenSchedEnv(gym.Env):
@@ -48,8 +51,14 @@ class GreenSchedEnv(gym.Env):
         service_rate=None,
         edf_timing=False,
         episode_factory=None,
+        dispatch_guard=None,
+        queue_features=False,
     ):
         super().__init__()
+        if dispatch_guard is not None and not edf_timing:
+            raise ValueError("The dispatch guard requires EDF timing mode")
+        if queue_features and not edf_timing:
+            raise ValueError("Queue features require EDF timing mode")
         self.num_servers = num_servers
         self.cpu_capacity = cpu_capacity
         self.memory_capacity = memory_capacity
@@ -60,11 +69,14 @@ class GreenSchedEnv(gym.Env):
         self._service_rate = service_rate
         self._episode_factory = episode_factory
         self._edf = EarliestDeadlineFirstScheduler() if edf_timing else None
+        self._dispatch_guard = dispatch_guard
+        self._queue_features = queue_features
         self._candidate = None
 
         # Two resource utilizations per server, plus five global/job values.
         self.observation_space = spaces.Box(
-            low=0.0, high=np.inf, shape=(2 * num_servers + 5,), dtype=np.float32,
+            low=0.0, high=np.inf,
+            shape=(2 * num_servers + 5 + (2 if queue_features else 0),), dtype=np.float32,
         )
         self.wait_action = 1 if edf_timing else num_servers
         self.action_space = spaces.Discrete(self.wait_action + 1)
@@ -85,6 +97,13 @@ class GreenSchedEnv(gym.Env):
     @property
     def current_time(self):
         return self.simulation.current_time
+
+    @property
+    def dispatch_request(self):
+        """The observable job in the current feasible EDF dispatch decision."""
+        if self._candidate is None:
+            return None
+        return self.simulation.pending_request(self._candidate.job_id)
 
     def reset(self, *, seed=None, options=None):
         workload_seed = self._initial_seed if seed is None else seed
@@ -113,6 +132,7 @@ class GreenSchedEnv(gym.Env):
             None, jobs, episode.get("renewable_model", self.renewable_model), self.energy_model,
             horizon=episode.get("horizon", self.horizon),
         )
+        self._guard_overrides = Counter()
         self._update_candidate()
         return self._build_observation(), {"workload_source": self.workload_source}
 
@@ -123,7 +143,7 @@ class GreenSchedEnv(gym.Env):
         if self.simulation.finished:
             if self.simulation.horizon == 0:
                 return self._build_observation(), 0.0, True, False, {
-                    "episode_results": self.simulation.get_results(),
+                    "episode_results": self._episode_results(),
                     "workload_source": self.workload_source,
                 }
             raise RuntimeError("Reset the environment before stepping a finished episode")
@@ -134,8 +154,17 @@ class GreenSchedEnv(gym.Env):
         elif self._candidate is None:
             info = self.simulation.step()
         else:
-            server_id = None if action == self.wait_action else self._candidate.server_id
+            wait = action == self.wait_action
+            reason = None
+            if wait and self._dispatch_guard is not None:
+                reason = self._dispatch_guard.override_reason(self.dispatch_request, self.current_time)
+                if reason is not None:
+                    self._guard_overrides[reason] += 1
+                    wait = False
+            server_id = None if wait else self._candidate.server_id
             info = self.simulation.step(server_id, job_id=self._candidate.job_id)
+            if reason is not None:
+                info["guard_override_reason"] = reason
 
         self._update_candidate()
         reward = self._reward(info)
@@ -145,11 +174,21 @@ class GreenSchedEnv(gym.Env):
             # The fixed horizon is a terminal state for the timing objective.
             truncated = self._edf is None and self.simulation.has_unfinished_jobs
             terminated = not truncated
-            info["episode_results"] = self.simulation.get_results()
+            info["episode_results"] = self._episode_results()
             if self._edf is not None:
                 reward -= UNFINISHED_JOB_PENALTY * info["episode_results"]["unfinished_jobs"]
         info["workload_source"] = self.workload_source
         return self._build_observation(), reward, terminated, truncated, info
+
+    def _episode_results(self):
+        results = self.simulation.get_results()
+        if self._dispatch_guard is not None:
+            results.update({
+                "guard_overrides": self._guard_overrides.total(),
+                "guard_deadline_overrides": self._guard_overrides["deadline"],
+                "guard_queue_age_overrides": self._guard_overrides["queue_age"],
+            })
+        return results
 
     def _update_candidate(self):
         if self._edf is not None and not self.simulation.finished:
@@ -178,8 +217,8 @@ class GreenSchedEnv(gym.Env):
         job_values = [0.0, 0.0, 0.0]
         if self._edf is not None:
             time_feature = self.current_time / max(1.0, self.simulation.horizon)
-            if self._candidate is not None:
-                request = self.simulation.pending_request(self._candidate.job_id)
+            request = self.dispatch_request
+            if request is not None:
                 job_values = [
                     request.cpu_required / self.cpu_capacity,
                     request.memory_required / self.memory_capacity,
@@ -189,8 +228,8 @@ class GreenSchedEnv(gym.Env):
             request = self.simulation.current_request
             if request is not None:
                 job_values = [request.cpu_required, request.memory_required, request.absolute_deadline]
-        return np.array(
-            cpu_utilization + memory_utilization
-            + [self.simulation.renewable_availability] + job_values + [time_feature],
-            dtype=np.float32,
-        )
+        values = cpu_utilization + memory_utilization + [self.simulation.renewable_availability] + job_values + [time_feature]
+        if self._queue_features:
+            queued, oldest_wait = self.simulation.queue_summary()
+            values.extend((queued / QUEUE_NORMALIZATION_JOBS, oldest_wait / DEADLINE_NORMALIZATION_SECONDS))
+        return np.array(values, dtype=np.float32)
