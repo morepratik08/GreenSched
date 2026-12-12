@@ -14,13 +14,12 @@ class BaseScheduler:
 
     def decide(self, requests, state):
         """Use FIFO by default. A decision with no server requests deferral."""
-        if not requests:
-            return None
-        request = requests[0]
-        server_id = self.schedule(request, state)
-        if server_id is None:
-            return None
-        return SchedulingDecision(request.job_id, server_id)
+        candidates = requests if state.parallel_dispatch else requests[:1]
+        for request in candidates:
+            server_id = self.schedule(request, state)
+            if server_id is not None:
+                return SchedulingDecision(request.job_id, server_id)
+        return None
 
     def schedule(self, job, data_center):
         """

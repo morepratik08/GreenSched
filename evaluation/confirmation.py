@@ -1,6 +1,9 @@
 """Confirm frozen Phase 5B policies on fresh paired cases and resume by evaluation seed."""
 
 import argparse
+import csv
+import hashlib
+import io
 import json
 import platform
 from dataclasses import asdict
@@ -11,7 +14,7 @@ from tempfile import NamedTemporaryFile
 from evaluation.borg_workloads import SHARD_CHECKSUMS, WINDOWS, Window, build_workloads, get_shards, read_windows
 from evaluation.model_improvement import compare_families, evaluate_models, load_models
 from evaluation.ppo_evaluation import case_key, evaluate_heuristic, evaluate_timing, evaluation_row, file_sha256, paired_cases
-from evaluation.synthetic_heuristics import ON_TIME_TOLERANCE, SERVER_COUNT, write_csv
+from evaluation.synthetic_heuristics import ON_TIME_TOLERANCE, SERVER_COUNT
 from evaluation.wait_guard_validation import GUARD, OVERRIDE_FIELDS, service_screen, summarize_guard
 from schedulers.edf import EarliestDeadlineFirstScheduler
 from simulation.trace_workload import MICROSECONDS_PER_SECOND
@@ -50,7 +53,20 @@ def code_fingerprints():
     )]
     for directory in ("environment", "schedulers", "simulation"):
         paths.extend(sorted((root / directory).glob("*.py")))
-    return {path.relative_to(root).as_posix(): file_sha256(path) for path in paths}
+    return {path.relative_to(root).as_posix(): hashlib.sha256(path.read_bytes().replace(b"\r\n", b"\n")).hexdigest()
+            for path in paths}
+
+
+def rows_digest(rows):
+    return hashlib.sha256(json.dumps(rows, sort_keys=True, allow_nan=False).encode("utf-8")).hexdigest()
+
+
+def save_csv(path, rows):
+    output = io.StringIO(newline="")
+    writer = csv.DictWriter(output, fieldnames=rows[0].keys())
+    writer.writeheader()
+    writer.writerows(rows)
+    atomic_text(path, output.getvalue())
 
 
 def evaluate_seed(cases, models, settings):
@@ -78,6 +94,11 @@ def check_seed(rows, cases, policies):
     actual = {(case_key(row), row["policy"], row["horizon_s"], row["offered_jobs"]) for row in rows}
     if len(rows) != len(expected) or actual != expected:
         raise ValueError(f"Invalid policy runs for confirmation seed {cases[0].seed}")
+    for row in rows:
+        if (not 0 <= row["on_time_jobs"] <= row["completed_jobs"] <= row["offered_jobs"]
+                or row["completed_jobs"] + row["rejected_jobs"] + row["unfinished_jobs"] != row["offered_jobs"]
+                or not 0 <= row["grid_kwh"] <= row["total_kwh"]):
+            raise ValueError(f"Invalid run totals for confirmation seed {cases[0].seed}")
 
 
 def write_results(output, rows, fingerprints, trace):
@@ -85,10 +106,9 @@ def write_results(output, rows, fingerprints, trace):
     screened = service_screen(summary)
     families = compare_families(summary, screened, fingerprints)
     passed = {row["policy"] for row in screened if row["passes_service_screen"]}
-    write_csv(output / "runs.csv", rows)
-    write_csv(output / "summary.csv", summary)
-    write_csv(output / "service_screen.csv", screened)
-    write_csv(output / "family_summary.csv", families)
+    tables = {"runs.csv": rows, "summary.csv": summary, "service_screen.csv": screened, "family_summary.csv": families}
+    for filename, values in tables.items():
+        save_csv(output / filename, values)
 
     lines = [
         "# GreenSched Phase 5C confirmation", "",
@@ -123,6 +143,11 @@ def write_results(output, rows, fingerprints, trace):
         "· [Family summaries](family_summary.csv) · [Frozen inputs](study.json)", "",
     ])
     atomic_text(output / "report.md", "\n".join(lines))
+    save_json(output / "snapshot.json", {
+        "study_sha256": file_sha256(output / "study.json"), "runs": len(rows),
+        "files": {filename: file_sha256(output / filename) for filename in (*tables, "report.md")},
+        "summary": summary, "service_screen": screened, "families": families,
+    })
 
 
 def main():
@@ -140,10 +165,12 @@ def main():
     torch.set_num_threads(1)
     windows = (*WINDOWS, BORG_WINDOW)
     trace, counts = build_workloads(read_windows(get_shards(args.borg_cache), windows), windows)[-1]
-    models = load_models(args.training_root)
+    validation = load_json(args.validation_study)
+    models = load_models(args.training_root, expected_hashes={
+        entry["policy"]: entry["checkpoint_sha256"] for entry in validation["models"]
+    })
     fingerprints = [entry for _, _, _, entry in models]
     guard_study = load_json(args.guard_study)
-    validation = load_json(args.validation_study)
     if validation["models"] != fingerprints or validation["guard"] != asdict(GUARD) or guard_study["guard"] != asdict(GUARD):
         raise ValueError("Confirmation requires the same models and guard settings as Phase 5B validation")
     settings = guard_study["renewable_edf"]
@@ -180,7 +207,10 @@ def main():
         cases = tuple(paired_cases(trace, (seed,)))
         path = checkpoint_dir / f"seed_{seed}.json"
         if path.exists():
-            rows = load_json(path)
+            checkpoint = load_json(path)
+            if (not isinstance(checkpoint, dict) or checkpoint["sha256"] != rows_digest(checkpoint["rows"])):
+                raise ValueError(f"Saved confirmation seed {seed} failed validation")
+            rows = checkpoint["rows"]
             check_seed(rows, cases, policies)
             print(f"Reused seed {seed} ({len(rows)} runs)", flush=True)
         else:
@@ -188,7 +218,7 @@ def main():
                 break
             rows = evaluate_seed(cases, models, settings)
             check_seed(rows, cases, policies)
-            save_json(path, rows)
+            save_json(path, {"sha256": rows_digest(rows), "rows": rows})
             new_seeds += 1
             print(f"Saved seed {seed} ({len(rows)} runs)", flush=True)
         all_rows.extend(rows)

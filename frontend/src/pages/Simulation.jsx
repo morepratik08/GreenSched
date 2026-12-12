@@ -1,222 +1,108 @@
 import { useState } from "react";
+import { API_URL, POLICY_NAMES, readApiResponse } from "../comparisonPolicies";
+import WorkloadFields from "../components/WorkloadFields";
+import { saveLatestResult } from "../simulationResult";
+import { initialWorkload, workloadPayload } from "../workloadConfig";
 
-function Simulation() {
-  const [scheduler, setScheduler] = useState("round_robin");
-  const [jobs, setJobs] = useState(10);
-  const [servers, setServers] = useState(4);
-  const [seed, setSeed] = useState(42);
+const energyLabel = (value) => value.toFixed(6) + " kWh";
 
-  const [results, setResults] = useState(null);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState("");
-
-  const runSimulation = async () => {
-    setLoading(true);
-    setError("");
-    setResults(null);
-
-    try {
-      const response = await fetch("http://127.0.0.1:8000/simulate", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          scheduler,
-          jobs: Number(jobs),
-          servers: Number(servers),
-          seed: Number(seed),
-        }),
-      });
-
-      if (!response.ok) {
-        throw new Error("Simulation request failed");
-      }
-
-      const data = await response.json();
-
-      setResults(data);
-
-      localStorage.setItem(
-  "greensched_latest_results",
-  JSON.stringify(data)
-);
-
-    } catch (err) {
-      setError(
-        "Could not connect to the GreenSched backend. Make sure FastAPI is running."
-      );
-    } finally {
-      setLoading(false);
-    }
-  };
-
+function RuntimeMetrics({ results }) {
+  if (!results.hardware_runtime) return null;
+  const predicted = results.completion_records.filter((row) => Number.isFinite(row.estimated_runtime_at_start)
+    && Number.isFinite(row.modeled_runtime_at_start));
+  const meanError = (field) => (predicted.reduce((sum, row) => sum + Math.abs(row[field] - row.runtime), 0)
+    / predicted.length).toFixed(2);
+  const revised = predicted.filter((row) => Number.isFinite(row.first_revised_runtime));
+  const revisedError = revised.length ? revised.reduce((sum, row) => sum + Math.abs(row.first_revised_runtime - row.runtime), 0)
+    / revised.length : null;
   return (
-    <div className="page">
-      <div className="page-header">
-        <div>
-          <h2>Simulation</h2>
-          <p>Run GreenSched using the actual Python simulation backend.</p>
-        </div>
-      </div>
-
-      <div className="simulation-layout">
-        {/* Simulation Controls */}
-        <div className="simulation-card">
-          <h3>Simulation Configuration</h3>
-
-          <div className="form-group">
-            <label>Scheduler</label>
-
-            <select
-              value={scheduler}
-              onChange={(e) => setScheduler(e.target.value)}
-            >
-              <option value="round_robin">Round Robin</option>
-              <option value="greedy">Greedy</option>
-            </select>
-          </div>
-
-          <div className="form-group">
-            <label>Number of Jobs</label>
-
-            <input
-              type="number"
-              min="1"
-              value={jobs}
-              onChange={(e) => setJobs(e.target.value)}
-            />
-          </div>
-
-          <div className="form-group">
-            <label>Number of Servers</label>
-
-            <input
-              type="number"
-              min="1"
-              value={servers}
-              onChange={(e) => setServers(e.target.value)}
-            />
-          </div>
-
-          <div className="form-group">
-            <label>Random Seed</label>
-
-            <input
-              type="number"
-              value={seed}
-              onChange={(e) => setSeed(e.target.value)}
-            />
-          </div>
-
-          <button
-            className="run-button"
-            onClick={runSimulation}
-            disabled={loading}
-          >
-            {loading ? "Running Simulation..." : "Run Simulation"}
-          </button>
-
-          {error && <div className="error-message">{error}</div>}
-        </div>
-
-        {/* Results */}
-        <div className="simulation-card">
-          <h3>Simulation Results</h3>
-
-          {!results && !loading && (
-            <div className="empty-state">
-              Configure the simulation and click{" "}
-              <strong>Run Simulation</strong>.
-            </div>
-          )}
-
-          {loading && (
-            <div className="empty-state">
-              Running GreenSched simulation...
-            </div>
-          )}
-
-          {results && (
-            <div className="results-grid">
-              <div className="result-item">
-                <span>Scheduler</span>
-                <strong>
-                  {results.scheduler === "round_robin"
-                    ? "Round Robin"
-                    : "Greedy"}
-                </strong>
-              </div>
-
-              <div className="result-item">
-                <span>Completed Jobs</span>
-                <strong>
-                  {results.completed_jobs}/{results.total_jobs}
-                </strong>
-              </div>
-
-              <div className="result-item">
-                <span>Deadline Violations</span>
-                <strong>{results.deadline_violations}</strong>
-              </div>
-
-              <div className="result-item">
-                <span>Total Energy</span>
-                <strong>
-                  {results.total_energy_kwh.toFixed(6)} kWh
-                </strong>
-              </div>
-
-              <div className="result-item">
-                <span>Renewable Energy</span>
-                <strong>
-                  {results.renewable_energy_kwh.toFixed(6)} kWh
-                </strong>
-              </div>
-
-              <div className="result-item">
-                <span>Grid Energy</span>
-                <strong>
-                  {results.grid_energy_kwh.toFixed(6)} kWh
-                </strong>
-              </div>
-
-              <div className="result-item">
-                <span>Simulation Time</span>
-                <strong>{results.simulation_time} s</strong>
-              </div>
-
-              <div className="result-item">
-                <span>Rejected Jobs</span>
-                <strong>{results.rejected_jobs}</strong>
-              </div>
-
-              <div className="result-item">
-                <span>Renewable Utilization</span>
-                <strong>
-                  {(results.renewable_utilization * 100).toFixed(2)}%
-                </strong>
-              </div>
-
-              <div className="result-item">
-                <span>Average CPU Utilization</span>
-                <strong>
-                  {results.average_cpu_utilization.toFixed(2)}%
-                </strong>
-              </div>
-
-              <div className="result-item">
-                <span>Average Memory Utilization</span>
-                <strong>
-                  {results.average_memory_utilization.toFixed(2)}%
-                </strong>
-              </div>
-            </div>
-          )}
-        </div>
-      </div>
+    <div className="result-item">
+      <span>Initial runtime estimate error · EMA / modeled</span>
+      <strong>{predicted.length ? meanError("estimated_runtime_at_start") + " / " + meanError("modeled_runtime_at_start") + " s" : "—"}</strong>
+      <span>{predicted.length} completed jobs · {results.running_runtime_estimates?.length ?? 0} ongoing estimates</span>
+      {revisedError !== null && <span>First progress update · {revisedError.toFixed(2)} s mean error across {revised.length} jobs</span>}
     </div>
   );
 }
 
-export default Simulation;
+export default function Simulation({ onResult }) {
+  const [scheduler, setScheduler] = useState("round_robin");
+  const [draft, setDraft] = useState(() => initialWorkload(4));
+  const [results, setResults] = useState(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+
+  async function runSimulation(event) {
+    event.preventDefault();
+    setLoading(true);
+    setError("");
+    setNotice("");
+    try {
+      const response = await fetch(API_URL + "/simulate", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...workloadPayload(draft), scheduler }),
+        signal: AbortSignal.timeout(35000),
+      });
+      const data = await readApiResponse(response);
+      if (!saveLatestResult(data)) setNotice("This browser could not save the result across reloads.");
+      setResults(data);
+      onResult(data);
+    } catch (error) {
+      setError(error.name === "TimeoutError" ? "The simulation request timed out." : error.message);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  const metrics = results ? [
+    ["Scheduler", POLICY_NAMES[results.scheduler]],
+    ["Completed / requested", results.completed_jobs + " / " + results.requested_jobs],
+    ["On time / requested", results.on_time_jobs + " / " + results.requested_jobs],
+    ["Deadline violations", results.deadline_violations],
+    ["Queued / running / unreleased", [results.queued_jobs, results.running_jobs, results.unreleased_jobs].join(" / ")],
+    ["Rejected", results.rejected_jobs],
+    ["Total server energy", energyLabel(results.total_energy_kwh)],
+    ["Grid energy", energyLabel(results.grid_energy_kwh)],
+    ["Renewable energy", energyLabel(results.renewable_energy_kwh)],
+    ["Horizon / active time", results.simulation_time.toFixed(2) + " / " + results.active_seconds.toFixed(2) + " s"],
+    ["Average CPU utilization", results.average_cpu_utilization.toFixed(2) + "%"],
+    ["Average memory utilization", results.average_memory_utilization.toFixed(2) + "%"],
+  ] : [];
+
+  return (
+    <div className="simulation-layout">
+      <section className="simulation-card">
+        <h2>Simulation configuration</h2>
+        <form onSubmit={runSimulation}>
+          <fieldset disabled={loading}>
+            <label className="form-group">
+              Scheduler
+              <select value={scheduler} onChange={(event) => setScheduler(event.target.value)}>
+                {["round_robin", "greedy", "edf", "renewable_edf"].map((name) => (
+                  <option value={name} key={name}>{POLICY_NAMES[name]}</option>
+                ))}
+              </select>
+            </label>
+            <WorkloadFields draft={draft} setDraft={setDraft} minimumJobs={0} />
+            <button type="submit" className="run-button">{loading ? "Running…" : "Run simulation"}</button>
+          </fieldset>
+        </form>
+        {error && <p role="alert" className="error-message">{error}</p>}
+        {notice && <p role="status">{notice}</p>}
+      </section>
+      <section className="simulation-card" aria-live="polite" aria-busy={loading}>
+        <h2>Simulation results</h2>
+        {results ? (
+          <>
+            <p>Seed {results.seed} · {results.servers} servers · {results.dispatch_mode} dispatch</p>
+            <div className="results-grid">
+              {metrics.map(([label, value]) => <div className="result-item" key={label}><span>{label}</span><strong>{value}</strong></div>)}
+              <RuntimeMetrics results={results} />
+            </div>
+          </>
+        ) : <p>{loading ? "Running simulation…" : "Run a simulation to view its results."}</p>}
+      </section>
+    </div>
+  );
+}

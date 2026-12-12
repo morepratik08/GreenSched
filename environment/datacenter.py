@@ -1,7 +1,8 @@
 from dataclasses import dataclass
 from math import inf, isfinite
 
-from environment.job import Job
+from environment.job import Job, after_deadline
+from environment.runtime_model import RuntimeEstimate
 from environment.server import Server
 
 
@@ -11,27 +12,34 @@ class RunningJob:
     server: Server
     start_time: float
     remaining_work: float
+    runtime_estimate: RuntimeEstimate | None = None
 
 
 class DataCenter:
-    def __init__(self, servers, *, service_rate=None):
+    def __init__(self, servers, *, service_rate=None, runtime_model=None):
+        if service_rate is not None and runtime_model is not None:
+            raise ValueError("A runtime model supplies its own service rate")
         self.servers = list(servers)
+        self._servers_by_id = {server.server_id: server for server in self.servers}
+        if len(self._servers_by_id) != len(self.servers):
+            raise ValueError("Server IDs must be unique")
         self.current_time = 0.0
         self.completed_jobs = []
         self.rejected_jobs = []
         self._running = {}
         self._completion_records = []
         self._service_rate = service_rate
+        self.runtime_model = runtime_model
 
     @property
     def running_jobs(self):
         return [running.job for running in self._running.values()]
 
     def get_server(self, server_id):
-        for server in self.servers:
-            if server.server_id == server_id:
-                return server
-        raise ValueError(f"Server {server_id} not found")
+        try:
+            return self._servers_by_id[server_id]
+        except KeyError as error:
+            raise ValueError(f"Server {server_id} not found") from error
 
     def get_servers(self):
         return self.servers
@@ -44,15 +52,17 @@ class DataCenter:
             self.rejected_jobs.append(job)
             return False
 
-        self._running[job.job_id] = RunningJob(
-            job, server, self.current_time, job._work_required,
-        )
+        estimate = self.runtime_model.estimate(job, server) if self.runtime_model is not None else None
+        self._running[job.job_id] = RunningJob(job, server, self.current_time, job._work_required, estimate)
         return True
 
     def _get_service_rate(self, running):
-        if self._service_rate is None:
+        if running.runtime_estimate is not None:
+            rate = self.runtime_model.processing_rate(running.job, running.server)
+        elif self._service_rate is None:
             return 1.0
-        rate = self._service_rate(running.job, running.server, self.current_time)
+        else:
+            rate = self._service_rate(running.job, running.server, self.current_time)
         if not isfinite(rate) or rate < 0:
             raise ValueError("Service rate must be finite and non-negative")
         return rate
@@ -88,11 +98,24 @@ class DataCenter:
             self.current_time = end_time if duration == time_left else self.current_time + duration
 
             for job_id, running in list(self._running.items()):
-                if finish_after.get(job_id, inf) <= duration:
+                finished = not after_deadline(finish_after.get(job_id, inf), duration)
+                work_done = running.remaining_work if finished else rates[job_id] * duration
+                running.remaining_work = max(0.0, running.remaining_work - work_done)
+                if running.runtime_estimate is not None and duration > 0:
+                    job = running.job
+                    inputs_done = work_done / job._work_required * job.input_units
+                    self.runtime_model.observe_progress(
+                        job, running.server, running.runtime_estimate,
+                        processed_inputs=inputs_done, elapsed_seconds=duration, modeled_rate=rates[job_id],
+                    )
+                    prediction = running.runtime_estimate
+                    if not finished and prediction.first_revised_seconds is None:
+                        remaining = prediction.remaining_seconds
+                        if remaining is not None:
+                            prediction.first_revised_seconds = self.current_time - running.start_time + remaining
+                if finished:
                     self._complete_job(running)
                     completed_now.append(running.job)
-                else:
-                    running.remaining_work = max(0.0, running.remaining_work - rates[job_id] * duration)
 
         return completed_now
 
@@ -102,7 +125,7 @@ class DataCenter:
         server.cpu_used = max(0, server.cpu_used - job.cpu_required)
         server.memory_used = max(0, server.memory_used - job.memory_required)
         self.completed_jobs.append(job)
-        self._completion_records.append({
+        record = {
             "job_id": job.job_id,
             "server_id": server.server_id,
             "arrival_time": job.arrival_time,
@@ -112,8 +135,13 @@ class DataCenter:
             "queue_delay": running.start_time - job.arrival_time,
             "deadline": job.deadline,
             "absolute_deadline": job.absolute_deadline,
-            "deadline_violated": self.current_time > job.absolute_deadline,
-        })
+            "deadline_violated": after_deadline(self.current_time, job.absolute_deadline),
+        }
+        if running.runtime_estimate is not None:
+            record["estimated_runtime_at_start"] = running.runtime_estimate.initial_seconds
+            record["modeled_runtime_at_start"] = running.runtime_estimate.modeled_seconds
+            record["first_revised_runtime"] = running.runtime_estimate.first_revised_seconds
+        self._completion_records.append(record)
         del self._running[job.job_id]
 
     def get_state(self):
@@ -135,3 +163,21 @@ class DataCenter:
 
     def get_completion_records(self):
         return self._completion_records
+
+    def get_running_starts(self):
+        return {
+            job_id: (running.server.server_id, running.start_time)
+            for job_id, running in self._running.items()
+        }
+
+    def get_running_runtime_estimates(self):
+        return [
+            {
+                "job_id": running.job.job_id,
+                "server_id": running.server.server_id,
+                "estimated_input_rate": running.runtime_estimate.rate,
+                "estimated_remaining_time": running.runtime_estimate.remaining_seconds,
+            }
+            for running in self._running.values()
+            if running.runtime_estimate is not None
+        ]

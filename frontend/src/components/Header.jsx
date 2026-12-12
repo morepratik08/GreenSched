@@ -14,11 +14,6 @@ function Header({ activePage }) {
 
       <div className="header-right">
 
-        <div className="simulation-status">
-          <span className="status-dot"></span>
-          Simulator Ready
-        </div>
-
         <div className="profile">
           <div className="profile-avatar">
             GS

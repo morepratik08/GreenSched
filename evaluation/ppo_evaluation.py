@@ -41,9 +41,12 @@ class TestCase:
     jobs: tuple[Job, ...]
     horizon: int
     renewable_fraction: float | None
+    renewable_phase: float = 0
+    renewable_profile: tuple[float, ...] | None = None
 
     def renewable_model(self):
-        return RenewableEnergyModel(constant_availability=self.renewable_fraction)
+        return RenewableEnergyModel(self.renewable_fraction, phase=self.renewable_phase,
+                                    profile=self.renewable_profile)
 
 
 def paired_cases(trace, seeds):
@@ -73,19 +76,22 @@ def evaluate_heuristic(case, scheduler):
     ).run()
 
 
-def evaluate_timing(case, model, *, dispatch_guard=None, queue_features=False):
+def evaluate_timing(case, model, *, dispatch_guard=None, queue_features=False, context_features=False,
+                    runtime_model=None, check_budget=None):
     if model is None and dispatch_guard is None:
         raise ValueError("The guard-only policy requires a dispatch guard")
     env = GreenSchedEnv(
         num_servers=SERVER_COUNT, edf_timing=True, horizon=case.horizon,
         renewable_model=case.renewable_model(), dispatch_guard=dispatch_guard,
-        queue_features=queue_features,
+        queue_features=queue_features, context_features=context_features,
     )
     try:
-        observation, _ = env.reset(options={"jobs": case.jobs})
+        observation, _ = env.reset(options={"jobs": case.jobs, "runtime_model": runtime_model})
         if model is not None and (model.action_space != env.action_space or model.observation_space != env.observation_space):
             raise ValueError("Checkpoint is incompatible with the EDF timing environment")
         for _ in range(ceil(case.horizon)):
+            if check_budget is not None:
+                check_budget()
             # Without a feasible job, both timing actions advance the same simulator state.
             action = (env.wait_action if model is None or env.dispatch_request is None
                       else model.predict(observation, deterministic=True)[0])

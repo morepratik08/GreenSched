@@ -2,8 +2,10 @@
 
 import argparse
 import csv
+import hashlib
 import json
 from dataclasses import asdict
+from io import BytesIO
 from pathlib import Path
 from statistics import mean
 
@@ -54,7 +56,7 @@ def load_references(root, trace_path, cases):
     return rows
 
 
-def load_models(root):
+def load_models(root, *, expected_hashes=None):
     from stable_baselines3 import DQN, PPO
 
     classes = {"ppo": PPO, "dqn": DQN}
@@ -82,12 +84,17 @@ def load_models(root):
                 raise ValueError(f"The augmented algorithms did not see equal workload exposure for seed {seed}")
 
             checkpoint = directory / "model.zip"
-            model = classes[algorithm].load(checkpoint, device="cpu")
+            data = checkpoint.read_bytes()
+            digest = hashlib.sha256(data).hexdigest()
+            expected_digest = expected_hashes[label] if expected_hashes is not None else metadata.get("checkpoint_sha256")
+            if expected_digest is not None and expected_digest != digest:
+                raise ValueError(f"Checkpoint integrity check failed for {label}")
+            model = classes[algorithm].load(BytesIO(data), device="cpu")
             if model.num_timesteps != STEP_BUDGET:
                 raise ValueError(f"Checkpoint does not match the full step budget for {label}")
             results.append((label, model, augmented, {
                 "policy": label, "family": family, "algorithm": algorithm, "seed": seed,
-                "checkpoint_sha256": file_sha256(checkpoint), "training_trace_sha256": metadata["trace"]["sha256"],
+                "checkpoint_sha256": digest, "training_trace_sha256": metadata["trace"]["sha256"],
                 "training_seconds": metadata["training_seconds"], "steps_by_workload": exposure,
             }))
     if len({item[-1]["training_trace_sha256"] for item in results}) != 1:

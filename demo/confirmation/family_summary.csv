@@ -1,0 +1,4 @@
+family,seeds_passing_service_screen,seeds_total,worst_seed,worst_on_time_delta_vs_edf_pp,zero_completion_runs,mean_cpu_training_s,synthetic_mean_on_time_delta_pp,synthetic_mean_grid_delta_pct,synthetic_seeds_with_defined_grid_delta,borg_mean_on_time_delta_pp,borg_mean_grid_delta_pct,borg_seeds_with_defined_grid_delta
+ppo_guarded,2,3,ppo_guarded_seed_43,-5.277777777777778,0,65.97229110000383,-0.42824074074074076,-0.3215050280241383,3,-0.016666666666666666,0.01687910773024992,3
+ppo_guarded_augmented,1,3,ppo_guarded_augmented_seed_43,-8.61111111111111,0,76.58893790000002,-2.1064814814814814,0.14057233371242242,3,-0.36666666666666664,0.1619889889487025,3
+dqn_guarded_augmented,2,3,dqn_guarded_augmented_seed_43,-7.5,0,64.41156493333013,-0.6828703703703703,-0.5044376546269325,3,-0.21666666666666667,0.13594658086353295,3

@@ -18,7 +18,6 @@ from simulation.simulator import Simulation
 ASSIGNMENT_REWARD = 0.5
 ENERGY_REWARD_SCALE = 1000.0
 ENERGY_PENALTY_WEIGHT = 1.0
-RENEWABLE_REWARD_WEIGHT = 1.0
 DEADLINE_PENALTY_WEIGHT = 5.0
 INVALID_ACTION_PENALTY = -1.0
 COMPLETION_REWARD = 0.5
@@ -53,12 +52,13 @@ class GreenSchedEnv(gym.Env):
         episode_factory=None,
         dispatch_guard=None,
         queue_features=False,
+        context_features=False,
     ):
         super().__init__()
         if dispatch_guard is not None and not edf_timing:
             raise ValueError("The dispatch guard requires EDF timing mode")
-        if queue_features and not edf_timing:
-            raise ValueError("Queue features require EDF timing mode")
+        if (queue_features or context_features) and not edf_timing:
+            raise ValueError("Queue and context features require EDF timing mode")
         self.num_servers = num_servers
         self.cpu_capacity = cpu_capacity
         self.memory_capacity = memory_capacity
@@ -71,12 +71,14 @@ class GreenSchedEnv(gym.Env):
         self._edf = EarliestDeadlineFirstScheduler() if edf_timing else None
         self._dispatch_guard = dispatch_guard
         self._queue_features = queue_features
+        self._context_features = context_features
         self._candidate = None
 
         # Two resource utilizations per server, plus five global/job values.
         self.observation_space = spaces.Box(
             low=0.0, high=np.inf,
-            shape=(2 * num_servers + 5 + (2 if queue_features else 0),), dtype=np.float32,
+            shape=(2 * num_servers + 5 + (2 if queue_features else 0) + (5 if context_features else 0),),
+            dtype=np.float32,
         )
         self.wait_action = 1 if edf_timing else num_servers
         self.action_space = spaces.Discrete(self.wait_action + 1)
@@ -128,7 +130,7 @@ class GreenSchedEnv(gym.Env):
                 self.jobs_per_episode, seed=workload_seed, arrival_interval=self.arrival_interval,
             )
         self.simulation = Simulation(
-            DataCenter(servers, service_rate=self._service_rate),
+            DataCenter(servers, service_rate=self._service_rate, runtime_model=episode.get("runtime_model")),
             None, jobs, episode.get("renewable_model", self.renewable_model), self.energy_model,
             horizon=episode.get("horizon", self.horizon),
         )
@@ -142,8 +144,10 @@ class GreenSchedEnv(gym.Env):
 
         if self.simulation.finished:
             if self.simulation.horizon == 0:
-                return self._build_observation(), 0.0, True, False, {
-                    "episode_results": self._episode_results(),
+                results = self._episode_results()
+                reward = -UNFINISHED_JOB_PENALTY * results["unresolved_jobs"] if self._edf is not None else 0.0
+                return self._build_observation(), reward, True, False, {
+                    "episode_results": results,
                     "workload_source": self.workload_source,
                 }
             raise RuntimeError("Reset the environment before stepping a finished episode")
@@ -176,7 +180,7 @@ class GreenSchedEnv(gym.Env):
             terminated = not truncated
             info["episode_results"] = self._episode_results()
             if self._edf is not None:
-                reward -= UNFINISHED_JOB_PENALTY * info["episode_results"]["unfinished_jobs"]
+                reward -= UNFINISHED_JOB_PENALTY * info["episode_results"]["unresolved_jobs"]
         info["workload_source"] = self.workload_source
         return self._build_observation(), reward, terminated, truncated, info
 
@@ -202,7 +206,6 @@ class GreenSchedEnv(gym.Env):
         if self._edf is not None:
             return reward + COMPLETION_REWARD * info["completed_jobs"]
 
-        reward += ENERGY_REWARD_SCALE * RENEWABLE_REWARD_WEIGHT * info["renewable_energy_kwh"]
         if info["assignment_success"]:
             reward += ASSIGNMENT_REWARD
         if not info["valid_action"]:
@@ -232,4 +235,19 @@ class GreenSchedEnv(gym.Env):
         if self._queue_features:
             queued, oldest_wait = self.simulation.queue_summary()
             values.extend((queued / QUEUE_NORMALIZATION_JOBS, oldest_wait / DEADLINE_NORMALIZATION_SECONDS))
+        if self._context_features:
+            request = self.dispatch_request
+            time_left = max(0, self.simulation.horizon - self.current_time)
+            outlook = self.simulation.renewable_model.get_renewable_availability(self.current_time + min(5, time_left))
+            runtime_model = self.data_center.runtime_model
+            runtime = None
+            if request is not None and runtime_model is not None:
+                runtime = runtime_model.estimate_runtime(request, self.data_center.get_server(self._candidate.server_id))
+            running = self.data_center.get_running_runtime_estimates()
+            earliest_finish = min((row["estimated_remaining_time"] for row in running
+                                   if row["estimated_remaining_time"] is not None), default=0)
+            values.extend((outlook, time_left / DEADLINE_NORMALIZATION_SECONDS,
+                           (self.current_time - request.arrival_time) / DEADLINE_NORMALIZATION_SECONDS if request else 0,
+                           (runtime or 0) / DEADLINE_NORMALIZATION_SECONDS,
+                           earliest_finish / DEADLINE_NORMALIZATION_SECONDS))
         return np.array(values, dtype=np.float32)

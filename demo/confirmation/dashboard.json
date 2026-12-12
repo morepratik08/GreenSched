@@ -1,0 +1,81 @@
+{
+  "study": "Phase 5C",
+  "dispatch_mode": "single",
+  "runtime": "fixed",
+  "matched_cases": 100,
+  "study_sha256": "00f7a0d32ad58d7837b927eceac172089f70b2729618a71d69283089faf2819a",
+  "rows": [
+    {
+      "family": "ppo_guarded",
+      "seed": 42,
+      "passes_service": true,
+      "worst_on_time_gap_pp": 0.0,
+      "synthetic_grid_change_pct": -0.09946655991585063,
+      "borg_grid_change_pct": 0.04756218931332157
+    },
+    {
+      "family": "ppo_guarded",
+      "seed": 43,
+      "passes_service": false,
+      "worst_on_time_gap_pp": -5.277777777777778,
+      "synthetic_grid_change_pct": 0.14099419596438345,
+      "borg_grid_change_pct": 0.0
+    },
+    {
+      "family": "ppo_guarded",
+      "seed": 44,
+      "passes_service": true,
+      "worst_on_time_gap_pp": -0.2777777777777778,
+      "synthetic_grid_change_pct": -1.0060427201209476,
+      "borg_grid_change_pct": 0.0030751338774281933
+    },
+    {
+      "family": "ppo_guarded_augmented",
+      "seed": 42,
+      "passes_service": true,
+      "worst_on_time_gap_pp": 0.0,
+      "synthetic_grid_change_pct": 0.0,
+      "borg_grid_change_pct": 0.0
+    },
+    {
+      "family": "ppo_guarded_augmented",
+      "seed": 43,
+      "passes_service": false,
+      "worst_on_time_gap_pp": -8.61111111111111,
+      "synthetic_grid_change_pct": 0.36150499229730126,
+      "borg_grid_change_pct": 0.22045042125862224
+    },
+    {
+      "family": "ppo_guarded_augmented",
+      "seed": 44,
+      "passes_service": false,
+      "worst_on_time_gap_pp": -8.333333333333334,
+      "synthetic_grid_change_pct": 0.060212008839966025,
+      "borg_grid_change_pct": 0.2655165455874853
+    },
+    {
+      "family": "dqn_guarded_augmented",
+      "seed": 42,
+      "passes_service": true,
+      "worst_on_time_gap_pp": -0.5555555555555556,
+      "synthetic_grid_change_pct": -0.5586282525706254,
+      "borg_grid_change_pct": 0.11274431926975303
+    },
+    {
+      "family": "dqn_guarded_augmented",
+      "seed": 43,
+      "passes_service": false,
+      "worst_on_time_gap_pp": -7.5,
+      "synthetic_grid_change_pct": -0.4300340460485441,
+      "borg_grid_change_pct": 0.24720655279883985
+    },
+    {
+      "family": "dqn_guarded_augmented",
+      "seed": 44,
+      "passes_service": true,
+      "worst_on_time_gap_pp": -0.2777777777777778,
+      "synthetic_grid_change_pct": -0.5246506652616278,
+      "borg_grid_change_pct": 0.047888870522005966
+    }
+  ]
+}

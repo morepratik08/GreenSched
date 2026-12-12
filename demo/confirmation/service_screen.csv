@@ -1,0 +1,13 @@
+policy,passes_service_screen,scenarios_below_target,worst_on_time_delta_vs_edf_pp,zero_completion_runs
+edf,True,,0.0,0
+renewable_edf,False,synthetic/high_tight_varying,-7.5,0
+guard_only,False,synthetic/high_tight_flat; synthetic/high_tight_varying; synthetic/high_relaxed_flat; synthetic/high_relaxed_varying,-8.61111111111111,0
+ppo_guarded_seed_42,True,,0.0,0
+ppo_guarded_seed_43,False,synthetic/high_tight_flat; synthetic/high_tight_varying,-5.277777777777778,0
+ppo_guarded_seed_44,True,,-0.2777777777777778,0
+ppo_guarded_augmented_seed_42,True,,0.0,0
+ppo_guarded_augmented_seed_43,False,synthetic/high_tight_flat; synthetic/high_tight_varying; synthetic/high_relaxed_flat; synthetic/high_relaxed_varying,-8.61111111111111,0
+ppo_guarded_augmented_seed_44,False,synthetic/high_tight_flat; synthetic/high_tight_varying; synthetic/high_relaxed_flat; synthetic/high_relaxed_varying,-8.333333333333334,0
+dqn_guarded_augmented_seed_42,True,,-0.5555555555555556,0
+dqn_guarded_augmented_seed_43,False,synthetic/high_tight_flat; synthetic/high_tight_varying,-7.5,0
+dqn_guarded_augmented_seed_44,True,,-0.2777777777777778,0

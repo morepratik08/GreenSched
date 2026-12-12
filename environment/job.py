@@ -2,6 +2,13 @@ from dataclasses import dataclass
 from math import isfinite
 
 
+DEADLINE_TOLERANCE = 1e-9
+
+
+def after_deadline(finish, deadline):
+    return finish - deadline > DEADLINE_TOLERANCE
+
+
 @dataclass(frozen=True)
 class JobRequest:
     """Information a scheduler can observe before a job starts."""
@@ -12,6 +19,7 @@ class JobRequest:
     arrival_time: float
     absolute_deadline: float
     job_type: str
+    input_units: float | None = None
 
 
 class Job:
@@ -26,6 +34,7 @@ class Job:
         *,
         arrival_time=0,
         work_required=None,
+        input_units=None,
     ):
         if work_required is not None and execution_time is not None:
             raise ValueError("Provide work_required or legacy execution_time")
@@ -42,6 +51,12 @@ class Job:
                 raise ValueError(f"{name} must be finite and non-negative")
         if work is None or not isfinite(work) or work <= 0:
             raise ValueError("work_required must be finite and positive")
+        if input_units is not None and (not isfinite(input_units) or input_units <= 0):
+            raise ValueError("input_units must be finite and positive")
+        if input_units is not None and cpu_required == 0:
+            raise ValueError("Jobs with measured input work require positive CPU capacity")
+        if not isfinite(arrival_time + deadline):
+            raise ValueError("The absolute deadline must be finite")
 
         self.job_id = job_id
         self.cpu_required = cpu_required
@@ -51,6 +66,7 @@ class Job:
         self.job_type = job_type
         self.arrival_time = arrival_time
         self._work_required = work
+        self.input_units = input_units
 
     @property
     def absolute_deadline(self):
@@ -59,7 +75,7 @@ class Job:
     def scheduler_request(self):
         return JobRequest(
             self.job_id, self.cpu_required, self.memory_required,
-            self.arrival_time, self.absolute_deadline, self.job_type,
+            self.arrival_time, self.absolute_deadline, self.job_type, self.input_units,
         )
 
     def __str__(self):

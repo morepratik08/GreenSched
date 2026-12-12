@@ -8,6 +8,7 @@ import sys
 from collections import Counter
 from dataclasses import asdict
 from datetime import datetime, timezone
+from io import BytesIO
 from importlib.metadata import version
 from pathlib import Path
 from time import perf_counter
@@ -18,6 +19,7 @@ from stable_baselines3.common.callbacks import CheckpointCallback
 from stable_baselines3.common.monitor import Monitor
 
 from rl.datacenter_env import GreenSchedEnv
+from evaluation.confirmation import save_json
 from rl.training_workloads import TrainingWorkloads
 from schedulers.dispatch_guard import DispatchGuard
 from simulation.trace_workload import TraceWorkload
@@ -60,6 +62,20 @@ class TimedDQN(UpdateTimer, DQN):
     pass
 
 
+class VerifiedCheckpoint(CheckpointCallback):
+    def __init__(self, *args, configuration, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.configuration = configuration
+
+    def _on_step(self):
+        proceed = super()._on_step()
+        if self.n_calls % self.save_freq == 0:
+            model = Path(self._checkpoint_path(extension="zip"))
+            buffer = Path(self._checkpoint_path("replay_buffer_", extension="pkl")) if self.save_replay_buffer else None
+            record_checkpoint(model, buffer, self.configuration, self.num_timesteps)
+        return proceed
+
+
 ALGORITHMS = {"ppo": TimedPPO, "dqn": TimedDQN}
 VARIANTS = ("standard", "guarded", "guarded_augmented")
 
@@ -77,6 +93,10 @@ def cli_args():
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--algorithm", choices=ALGORITHMS, default="ppo")
     parser.add_argument("--variant", choices=VARIANTS, default="standard")
+    parser.add_argument("--queue-features", action=argparse.BooleanOptionalAction, default=None)
+    parser.add_argument("--extended-borg", action=argparse.BooleanOptionalAction, default=None)
+    parser.add_argument("--context-features", action="store_true", help="Train with forecast and runtime context")
+    parser.add_argument("--synthetic-hardware", action="store_true", help="Use synthetic hardware episodes")
     parser.add_argument("--trace", type=Path, default=Path("results/borg_workloads/train.json"))
     parser.add_argument("--output", type=Path, help="New run directory for checkpoints, metrics and metadata")
     parser.add_argument("--device", choices=("cpu", "cuda", "auto"), default="cpu")
@@ -89,12 +109,44 @@ def cli_args():
         parser.error("Resuming DQN requires --resume-replay-buffer")
     if args.resume_replay_buffer and (not args.resume or args.algorithm != "dqn"):
         parser.error("--resume-replay-buffer requires --resume with DQN")
+    augmented = args.variant == "guarded_augmented"
+    args.queue_features = augmented if args.queue_features is None else args.queue_features
+    args.extended_borg = (augmented and not args.synthetic_hardware) if args.extended_borg is None else args.extended_borg
+    if args.synthetic_hardware and args.extended_borg:
+        parser.error("Extended Borg episodes require fixed-rate training")
     return args
 
 
 def source_sha256(path):
     with path.open("rb") as source:
         return hashlib.file_digest(source, "sha256").hexdigest()
+
+
+def checkpoint_manifest(path):
+    return path.with_suffix(path.suffix + ".json")
+
+
+def record_checkpoint(model, buffer, configuration, timesteps):
+    save_json(checkpoint_manifest(model), {
+        "configuration": configuration, "timesteps": timesteps,
+        "checkpoint_sha256": source_sha256(model), "buffer_sha256": source_sha256(buffer) if buffer else None,
+    })
+
+
+def checked_artifact(path, expected_digest):
+    data = path.read_bytes()
+    if hashlib.sha256(data).hexdigest() != expected_digest:
+        raise ValueError(f"Checkpoint artifact differs from its manifest: {path.name}")
+    return BytesIO(data)
+
+
+def read_resume(args, configuration):
+    manifest = json.loads(checkpoint_manifest(args.resume).read_text(encoding="utf-8"))
+    if manifest["configuration"] != configuration:
+        raise ValueError("Resume requires the original work, policy and observation settings")
+    model = checked_artifact(args.resume, manifest["checkpoint_sha256"])
+    buffer = checked_artifact(args.resume_replay_buffer, manifest["buffer_sha256"]) if args.resume_replay_buffer else None
+    return model, buffer, manifest["timesteps"]
 
 
 def git_revision(root):
@@ -117,13 +169,18 @@ def record_run(args, env, model, output, previous_steps, rollout_seed, elapsed, 
         "algorithm": args.algorithm,
         "variant": args.variant,
         "dispatch_guard": asdict(guard) if guard is not None else None,
-        "queue_features": args.variant == "guarded_augmented",
-        "extended_borg": args.variant == "guarded_augmented",
+        "queue_features": args.queue_features,
+        "extended_borg": args.extended_borg,
+        "context_features": args.context_features,
+        "synthetic_hardware": args.synthetic_hardware,
         "seed": args.seed,
         "rollout_seed": rollout_seed,
         "device": str(model.device),
         "cpu_threads": args.cpu_threads,
-        "trace": {"path": args.trace.as_posix(), "sha256": source_sha256(args.trace), "split": "train"},
+        "trace": None if args.synthetic_hardware else {
+            "path": args.trace.as_posix(), "sha256": source_sha256(args.trace), "split": "train",
+        },
+        "checkpoint_sha256": source_sha256(output / "model.zip"),
         "resume_from": args.resume.as_posix() if args.resume is not None else None,
         "resume_replay_buffer": args.resume_replay_buffer.as_posix() if args.resume_replay_buffer else None,
         "steps_before_run": previous_steps,
@@ -149,17 +206,24 @@ def record_run(args, env, model, output, previous_steps, rollout_seed, elapsed, 
     metadata[args.algorithm] = {name: getattr(model, name) for name in parameters}
     if args.algorithm == "dqn":
         metadata["dqn"]["train_freq"] = model.train_freq.frequency
-    (output / "run.json").write_text(json.dumps(metadata, indent=2) + "\n", encoding="utf-8")
+    save_json(output / "run.json", metadata)
     return metadata
 
 
 def main():
     args = cli_args()
-    if not args.trace.is_file():
+    if not args.synthetic_hardware and not args.trace.is_file():
         raise SystemExit(f"Borg training data missing: {args.trace}. Run python -m evaluation.borg_workloads first.")
-    augmented = args.variant == "guarded_augmented"
     guard = DispatchGuard() if args.variant != "standard" else None
-    workloads = TrainingWorkloads(TraceWorkload.load(args.trace), extended_borg=augmented)
+    trace = None if args.synthetic_hardware else TraceWorkload.load(args.trace)
+    workloads = TrainingWorkloads(trace, extended_borg=args.extended_borg, synthetic_hardware=args.synthetic_hardware)
+    configuration = {
+        "algorithm": args.algorithm, "variant": args.variant, "queue_features": args.queue_features,
+        "extended_borg": args.extended_borg, "context_features": args.context_features,
+        "synthetic_hardware": args.synthetic_hardware, "guard": asdict(guard) if guard else None,
+        "trace_sha256": source_sha256(args.trace) if trace else None,
+    }
+    resume = read_resume(args, configuration) if args.resume else None
     if args.device == "cuda" and not torch.cuda.is_available():
         raise SystemExit("CUDA is unavailable. Use --device cpu.")
     torch.set_num_threads(args.cpu_threads)
@@ -172,15 +236,19 @@ def main():
 
     env = TimedMonitor(
         GreenSchedEnv(
-            edf_timing=True, episode_factory=workloads, dispatch_guard=guard, queue_features=augmented,
+            edf_timing=True, episode_factory=workloads, dispatch_guard=guard, queue_features=args.queue_features,
+            context_features=args.context_features,
         ), str(output / "train.monitor.csv"),
     )
     try:
         algorithm = ALGORITHMS[args.algorithm]
-        if args.resume is not None:
-            model = algorithm.load(args.resume, env=env, device=args.device, seed=args.seed)
-            if args.resume_replay_buffer:
-                model.load_replay_buffer(args.resume_replay_buffer)
+        if resume is not None:
+            model_file, buffer, timesteps = resume
+            model = algorithm.load(model_file, env=env, device=args.device, seed=args.seed)
+            if model.num_timesteps != timesteps:
+                raise ValueError("Resume checkpoint step count differs from its manifest")
+            if buffer is not None:
+                model.load_replay_buffer(buffer)
         else:
             parameters = {"n_steps": 512, "n_epochs": 5} if args.algorithm == "ppo" else {
                 "learning_rate": 0.0003, "buffer_size": 32_768, "learning_starts": 1024, "train_freq": 4,
@@ -195,9 +263,9 @@ def main():
             rollout_seed = (args.seed + previous_steps + 1) % 2**32
             model.set_random_seed(rollout_seed)
         model.update_seconds = 0.0
-        callbacks = CheckpointCallback(
+        callbacks = VerifiedCheckpoint(
             save_freq=args.checkpoint_every, save_path=str(output / "checkpoints"), name_prefix=args.algorithm,
-            save_replay_buffer=args.algorithm == "dqn",
+            save_replay_buffer=args.algorithm == "dqn", configuration=configuration,
         )
         print(f"Training {args.algorithm.upper()} ({args.variant}), seed {args.seed}, on {model.device} "
               f"for {args.timesteps} steps, output {output}", flush=True)
@@ -208,8 +276,11 @@ def main():
         )
         elapsed = perf_counter() - start
         model.save(output / "model")
+        buffer = None
         if args.algorithm == "dqn":
-            model.save_replay_buffer(output / "replay_buffer.pkl")
+            buffer = output / "replay_buffer.pkl"
+            model.save_replay_buffer(buffer)
+        record_checkpoint(output / "model.zip", buffer, configuration, model.num_timesteps)
         summary = record_run(args, env, model, output, previous_steps, rollout_seed, elapsed, guard)
         print(f"Completed {summary['steps_this_run']} steps in {elapsed:.1f} s "
               f"({summary['steps_per_second']:.0f} steps/s)", flush=True)

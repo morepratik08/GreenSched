@@ -1,0 +1,911 @@
+{
+  "split": "confirmation",
+  "window_start_us": 18000000000,
+  "arrival_end_us": 18900000000,
+  "observation_end_us": 20600000000,
+  "tasks": [
+    {
+      "collection_id": 6252767694,
+      "task_index": 0,
+      "submit_us": 18015133234,
+      "start_us": 18016409848,
+      "finish_us": 18061652081,
+      "cpu_fraction": 0.0625,
+      "memory_fraction": 0.004662
+    },
+    {
+      "collection_id": 6252767815,
+      "task_index": 0,
+      "submit_us": 18018566078,
+      "start_us": 18020042092,
+      "finish_us": 18051385284,
+      "cpu_fraction": 0.03125,
+      "memory_fraction": 0.0159
+    },
+    {
+      "collection_id": 6252767837,
+      "task_index": 0,
+      "submit_us": 18019286117,
+      "start_us": 18020778432,
+      "finish_us": 18360775696,
+      "cpu_fraction": 0.01874,
+      "memory_fraction": 0.007767
+    },
+    {
+      "collection_id": 6252768376,
+      "task_index": 0,
+      "submit_us": 18042802560,
+      "start_us": 18044980534,
+      "finish_us": 18067353280,
+      "cpu_fraction": 0.0625,
+      "memory_fraction": 0.00264
+    },
+    {
+      "collection_id": 6252767835,
+      "task_index": 0,
+      "submit_us": 18051385291,
+      "start_us": 18052807829,
+      "finish_us": 18074685696,
+      "cpu_fraction": 0.03125,
+      "memory_fraction": 0.0159
+    },
+    {
+      "collection_id": 6252767839,
+      "task_index": 0,
+      "submit_us": 18074685705,
+      "start_us": 18078018476,
+      "finish_us": 18110174764,
+      "cpu_fraction": 0.03125,
+      "memory_fraction": 0.0159
+    },
+    {
+      "collection_id": 6252771882,
+      "task_index": 0,
+      "submit_us": 18082106868,
+      "start_us": 18083577793,
+      "finish_us": 18101238637,
+      "cpu_fraction": 0.0,
+      "memory_fraction": 0.0001554
+    },
+    {
+      "collection_id": 6252772359,
+      "task_index": 0,
+      "submit_us": 18084946726,
+      "start_us": 18086612955,
+      "finish_us": 18335993903,
+      "cpu_fraction": 0.0125,
+      "memory_fraction": 0.01166
+    },
+    {
+      "collection_id": 6252772513,
+      "task_index": 1,
+      "submit_us": 18088358628,
+      "start_us": 18089864599,
+      "finish_us": 18192973277,
+      "cpu_fraction": 0.03125,
+      "memory_fraction": 0.007767
+    },
+    {
+      "collection_id": 6252772513,
+      "task_index": 2,
+      "submit_us": 18088358630,
+      "start_us": 18089864622,
+      "finish_us": 18206089476,
+      "cpu_fraction": 0.03125,
+      "memory_fraction": 0.007767
+    },
+    {
+      "collection_id": 6252772513,
+      "task_index": 3,
+      "submit_us": 18088358632,
+      "start_us": 18089864645,
+      "finish_us": 18193705346,
+      "cpu_fraction": 0.03125,
+      "memory_fraction": 0.007767
+    },
+    {
+      "collection_id": 6252772513,
+      "task_index": 4,
+      "submit_us": 18088358634,
+      "start_us": 18089864668,
+      "finish_us": 18192250797,
+      "cpu_fraction": 0.03125,
+      "memory_fraction": 0.007767
+    },
+    {
+      "collection_id": 6252772513,
+      "task_index": 5,
+      "submit_us": 18088358636,
+      "start_us": 18089864691,
+      "finish_us": 18180500712,
+      "cpu_fraction": 0.03125,
+      "memory_fraction": 0.007767
+    },
+    {
+      "collection_id": 6252772513,
+      "task_index": 7,
+      "submit_us": 18088358640,
+      "start_us": 18089864744,
+      "finish_us": 18189345426,
+      "cpu_fraction": 0.03125,
+      "memory_fraction": 0.007767
+    },
+    {
+      "collection_id": 6252772513,
+      "task_index": 8,
+      "submit_us": 18088358642,
+      "start_us": 18089864767,
+      "finish_us": 18182818322,
+      "cpu_fraction": 0.03125,
+      "memory_fraction": 0.007767
+    },
+    {
+      "collection_id": 6252772513,
+      "task_index": 9,
+      "submit_us": 18088358644,
+      "start_us": 18089864790,
+      "finish_us": 18172077044,
+      "cpu_fraction": 0.03125,
+      "memory_fraction": 0.007767
+    },
+    {
+      "collection_id": 6252772513,
+      "task_index": 10,
+      "submit_us": 18088358646,
+      "start_us": 18089864813,
+      "finish_us": 18180501144,
+      "cpu_fraction": 0.03125,
+      "memory_fraction": 0.007767
+    },
+    {
+      "collection_id": 6252775526,
+      "task_index": 0,
+      "submit_us": 18122583984,
+      "start_us": 18124156754,
+      "finish_us": 18172830554,
+      "cpu_fraction": 0.0625,
+      "memory_fraction": 0.01244
+    },
+    {
+      "collection_id": 6252775553,
+      "task_index": 0,
+      "submit_us": 18123351614,
+      "start_us": 18125004675,
+      "finish_us": 18179725485,
+      "cpu_fraction": 0.0625,
+      "memory_fraction": 0.01244
+    },
+    {
+      "collection_id": 6252775557,
+      "task_index": 0,
+      "submit_us": 18123361965,
+      "start_us": 18125004686,
+      "finish_us": 18180501065,
+      "cpu_fraction": 0.0625,
+      "memory_fraction": 0.01244
+    },
+    {
+      "collection_id": 6252775580,
+      "task_index": 0,
+      "submit_us": 18124190600,
+      "start_us": 18125778508,
+      "finish_us": 18175458710,
+      "cpu_fraction": 0.0625,
+      "memory_fraction": 0.01244
+    },
+    {
+      "collection_id": 6252776205,
+      "task_index": 0,
+      "submit_us": 18150472282,
+      "start_us": 18152252535,
+      "finish_us": 18175458607,
+      "cpu_fraction": 0.0,
+      "memory_fraction": 0.0001554
+    },
+    {
+      "collection_id": 6252778126,
+      "task_index": 0,
+      "submit_us": 18223619191,
+      "start_us": 18225092020,
+      "finish_us": 18255454194,
+      "cpu_fraction": 0.0,
+      "memory_fraction": 0.0001554
+    },
+    {
+      "collection_id": 6252783207,
+      "task_index": 0,
+      "submit_us": 18246889873,
+      "start_us": 18248484238,
+      "finish_us": 18623351235,
+      "cpu_fraction": 0.03125,
+      "memory_fraction": 0.003109
+    },
+    {
+      "collection_id": 6252785730,
+      "task_index": 0,
+      "submit_us": 18311790463,
+      "start_us": 18313214128,
+      "finish_us": 18336782205,
+      "cpu_fraction": 0.0,
+      "memory_fraction": 0.0001554
+    },
+    {
+      "collection_id": 6252785846,
+      "task_index": 0,
+      "submit_us": 18317119537,
+      "start_us": 18318513554,
+      "finish_us": 18349079805,
+      "cpu_fraction": 0.03125,
+      "memory_fraction": 0.0159
+    },
+    {
+      "collection_id": 6252785870,
+      "task_index": 0,
+      "submit_us": 18349079812,
+      "start_us": 18350598905,
+      "finish_us": 18370505393,
+      "cpu_fraction": 0.03125,
+      "memory_fraction": 0.0159
+    },
+    {
+      "collection_id": 6252785880,
+      "task_index": 0,
+      "submit_us": 18370505402,
+      "start_us": 18371863107,
+      "finish_us": 18397460082,
+      "cpu_fraction": 0.03125,
+      "memory_fraction": 0.0159
+    },
+    {
+      "collection_id": 6252787261,
+      "task_index": 0,
+      "submit_us": 18376994995,
+      "start_us": 18378739456,
+      "finish_us": 18633478638,
+      "cpu_fraction": 0.01874,
+      "memory_fraction": 0.007767
+    },
+    {
+      "collection_id": 6252788536,
+      "task_index": 0,
+      "submit_us": 18398905273,
+      "start_us": 18400351479,
+      "finish_us": 18423615770,
+      "cpu_fraction": 0.0,
+      "memory_fraction": 0.0001554
+    },
+    {
+      "collection_id": 6252789626,
+      "task_index": 0,
+      "submit_us": 18447534193,
+      "start_us": 18448888710,
+      "finish_us": 18613516552,
+      "cpu_fraction": 0.0125,
+      "memory_fraction": 0.01166
+    },
+    {
+      "collection_id": 6252790517,
+      "task_index": 0,
+      "submit_us": 18464305405,
+      "start_us": 18465777003,
+      "finish_us": 18490108219,
+      "cpu_fraction": 0.0,
+      "memory_fraction": 0.0001554
+    },
+    {
+      "collection_id": 6252794543,
+      "task_index": 0,
+      "submit_us": 18554891522,
+      "start_us": 18556305783,
+      "finish_us": 18578542392,
+      "cpu_fraction": 0.0,
+      "memory_fraction": 0.0001554
+    },
+    {
+      "collection_id": 6252797731,
+      "task_index": 0,
+      "submit_us": 18615722116,
+      "start_us": 18617184456,
+      "finish_us": 18659553438,
+      "cpu_fraction": 0.0625,
+      "memory_fraction": 0.004662
+    },
+    {
+      "collection_id": 6252797995,
+      "task_index": 0,
+      "submit_us": 18627055943,
+      "start_us": 18628827956,
+      "finish_us": 18651848476,
+      "cpu_fraction": 0.03125,
+      "memory_fraction": 0.0159
+    },
+    {
+      "collection_id": 6252798401,
+      "task_index": 0,
+      "submit_us": 18647792387,
+      "start_us": 18649190989,
+      "finish_us": 18670336654,
+      "cpu_fraction": 0.0,
+      "memory_fraction": 0.0001554
+    },
+    {
+      "collection_id": 6252798024,
+      "task_index": 0,
+      "submit_us": 18651848483,
+      "start_us": 18653274917,
+      "finish_us": 18687037191,
+      "cpu_fraction": 0.03125,
+      "memory_fraction": 0.0159
+    },
+    {
+      "collection_id": 6252798536,
+      "task_index": 0,
+      "submit_us": 18653292353,
+      "start_us": 18654881256,
+      "finish_us": 19027934266,
+      "cpu_fraction": 0.0125,
+      "memory_fraction": 0.0159
+    },
+    {
+      "collection_id": 6252798926,
+      "task_index": 0,
+      "submit_us": 18671029195,
+      "start_us": 18672427774,
+      "finish_us": 18734398710,
+      "cpu_fraction": 0.01874,
+      "memory_fraction": 0.003109
+    },
+    {
+      "collection_id": 6252798026,
+      "task_index": 0,
+      "submit_us": 18687037200,
+      "start_us": 18688496077,
+      "finish_us": 18714350545,
+      "cpu_fraction": 0.03125,
+      "memory_fraction": 0.0159
+    },
+    {
+      "collection_id": 6252801351,
+      "task_index": 0,
+      "submit_us": 18713445663,
+      "start_us": 18715195080,
+      "finish_us": 18737859846,
+      "cpu_fraction": 0.0,
+      "memory_fraction": 0.0001554
+    },
+    {
+      "collection_id": 6252808261,
+      "task_index": 0,
+      "submit_us": 18788976987,
+      "start_us": 18790425440,
+      "finish_us": 18811609945,
+      "cpu_fraction": 0.0,
+      "memory_fraction": 0.0001554
+    },
+    {
+      "collection_id": 6252810415,
+      "task_index": 0,
+      "submit_us": 18816145765,
+      "start_us": 18817539758,
+      "finish_us": 18976334664,
+      "cpu_fraction": 0.007202,
+      "memory_fraction": 0.01204
+    },
+    {
+      "collection_id": 6252810415,
+      "task_index": 1,
+      "submit_us": 18816145767,
+      "start_us": 18817539778,
+      "finish_us": 18976334401,
+      "cpu_fraction": 0.007202,
+      "memory_fraction": 0.01204
+    },
+    {
+      "collection_id": 6252810486,
+      "task_index": 0,
+      "submit_us": 18818463283,
+      "start_us": 18821443014,
+      "finish_us": 18916767816,
+      "cpu_fraction": 0.009369,
+      "memory_fraction": 0.01086
+    },
+    {
+      "collection_id": 6252810486,
+      "task_index": 1,
+      "submit_us": 18818463285,
+      "start_us": 18821443028,
+      "finish_us": 18910192343,
+      "cpu_fraction": 0.009369,
+      "memory_fraction": 0.01086
+    },
+    {
+      "collection_id": 6252810486,
+      "task_index": 2,
+      "submit_us": 18818463287,
+      "start_us": 18821443042,
+      "finish_us": 18907942018,
+      "cpu_fraction": 0.009369,
+      "memory_fraction": 0.01086
+    },
+    {
+      "collection_id": 6252810486,
+      "task_index": 3,
+      "submit_us": 18818463289,
+      "start_us": 18821443056,
+      "finish_us": 18919786201,
+      "cpu_fraction": 0.009369,
+      "memory_fraction": 0.01086
+    },
+    {
+      "collection_id": 6252810486,
+      "task_index": 4,
+      "submit_us": 18818463291,
+      "start_us": 18821443088,
+      "finish_us": 18966087834,
+      "cpu_fraction": 0.009369,
+      "memory_fraction": 0.01086
+    },
+    {
+      "collection_id": 6252810486,
+      "task_index": 5,
+      "submit_us": 18818463293,
+      "start_us": 18821443114,
+      "finish_us": 18904999787,
+      "cpu_fraction": 0.009369,
+      "memory_fraction": 0.01086
+    },
+    {
+      "collection_id": 6252810486,
+      "task_index": 6,
+      "submit_us": 18818463295,
+      "start_us": 18821443134,
+      "finish_us": 18952638366,
+      "cpu_fraction": 0.009369,
+      "memory_fraction": 0.01086
+    },
+    {
+      "collection_id": 6252810486,
+      "task_index": 7,
+      "submit_us": 18818463297,
+      "start_us": 18821443154,
+      "finish_us": 18905000117,
+      "cpu_fraction": 0.009369,
+      "memory_fraction": 0.01086
+    },
+    {
+      "collection_id": 6252810486,
+      "task_index": 8,
+      "submit_us": 18818463299,
+      "start_us": 18821443174,
+      "finish_us": 18912149210,
+      "cpu_fraction": 0.009369,
+      "memory_fraction": 0.01086
+    },
+    {
+      "collection_id": 6252810486,
+      "task_index": 9,
+      "submit_us": 18818463301,
+      "start_us": 18821443194,
+      "finish_us": 18976334533,
+      "cpu_fraction": 0.009369,
+      "memory_fraction": 0.01086
+    },
+    {
+      "collection_id": 6252810486,
+      "task_index": 10,
+      "submit_us": 18818463303,
+      "start_us": 18821443214,
+      "finish_us": 18926363320,
+      "cpu_fraction": 0.009369,
+      "memory_fraction": 0.01086
+    },
+    {
+      "collection_id": 6252810486,
+      "task_index": 11,
+      "submit_us": 18818463305,
+      "start_us": 18821443234,
+      "finish_us": 18938606818,
+      "cpu_fraction": 0.009369,
+      "memory_fraction": 0.01086
+    },
+    {
+      "collection_id": 6252810486,
+      "task_index": 12,
+      "submit_us": 18818463307,
+      "start_us": 18821443254,
+      "finish_us": 18909434003,
+      "cpu_fraction": 0.009369,
+      "memory_fraction": 0.01086
+    },
+    {
+      "collection_id": 6252810486,
+      "task_index": 13,
+      "submit_us": 18818463309,
+      "start_us": 18821443274,
+      "finish_us": 18962920086,
+      "cpu_fraction": 0.009369,
+      "memory_fraction": 0.01086
+    },
+    {
+      "collection_id": 6252810486,
+      "task_index": 14,
+      "submit_us": 18818463311,
+      "start_us": 18821443294,
+      "finish_us": 18912149056,
+      "cpu_fraction": 0.009369,
+      "memory_fraction": 0.01086
+    },
+    {
+      "collection_id": 6252810486,
+      "task_index": 15,
+      "submit_us": 18818463313,
+      "start_us": 18821443308,
+      "finish_us": 18914470525,
+      "cpu_fraction": 0.009369,
+      "memory_fraction": 0.01086
+    },
+    {
+      "collection_id": 6252810486,
+      "task_index": 16,
+      "submit_us": 18818463315,
+      "start_us": 18821443322,
+      "finish_us": 18916767950,
+      "cpu_fraction": 0.009369,
+      "memory_fraction": 0.01086
+    },
+    {
+      "collection_id": 6252810526,
+      "task_index": 0,
+      "submit_us": 18819213049,
+      "start_us": 18822982459,
+      "finish_us": 18973457504,
+      "cpu_fraction": 0.007202,
+      "memory_fraction": 0.01204
+    },
+    {
+      "collection_id": 6252810661,
+      "task_index": 0,
+      "submit_us": 18822264683,
+      "start_us": 18824790187,
+      "finish_us": 18915275693,
+      "cpu_fraction": 0.009369,
+      "memory_fraction": 0.01086
+    },
+    {
+      "collection_id": 6252810661,
+      "task_index": 1,
+      "submit_us": 18822264685,
+      "start_us": 18824790220,
+      "finish_us": 18953304128,
+      "cpu_fraction": 0.009369,
+      "memory_fraction": 0.01086
+    },
+    {
+      "collection_id": 6252810661,
+      "task_index": 2,
+      "submit_us": 18822264687,
+      "start_us": 18824790239,
+      "finish_us": 18934671609,
+      "cpu_fraction": 0.009369,
+      "memory_fraction": 0.01086
+    },
+    {
+      "collection_id": 6252810661,
+      "task_index": 3,
+      "submit_us": 18822264689,
+      "start_us": 18824790253,
+      "finish_us": 18912149006,
+      "cpu_fraction": 0.009369,
+      "memory_fraction": 0.01086
+    },
+    {
+      "collection_id": 6252810661,
+      "task_index": 4,
+      "submit_us": 18822264691,
+      "start_us": 18824790267,
+      "finish_us": 18927962091,
+      "cpu_fraction": 0.009369,
+      "memory_fraction": 0.01086
+    },
+    {
+      "collection_id": 6252810661,
+      "task_index": 5,
+      "submit_us": 18822264693,
+      "start_us": 18824790287,
+      "finish_us": 18924895492,
+      "cpu_fraction": 0.009369,
+      "memory_fraction": 0.01086
+    },
+    {
+      "collection_id": 6252810661,
+      "task_index": 6,
+      "submit_us": 18822264695,
+      "start_us": 18824790301,
+      "finish_us": 18925656959,
+      "cpu_fraction": 0.009369,
+      "memory_fraction": 0.01086
+    },
+    {
+      "collection_id": 6252810661,
+      "task_index": 7,
+      "submit_us": 18822264697,
+      "start_us": 18824790315,
+      "finish_us": 18963737710,
+      "cpu_fraction": 0.009369,
+      "memory_fraction": 0.01086
+    },
+    {
+      "collection_id": 6252810661,
+      "task_index": 8,
+      "submit_us": 18822264699,
+      "start_us": 18824790335,
+      "finish_us": 18928703346,
+      "cpu_fraction": 0.009369,
+      "memory_fraction": 0.01086
+    },
+    {
+      "collection_id": 6252810661,
+      "task_index": 9,
+      "submit_us": 18822264701,
+      "start_us": 18824790355,
+      "finish_us": 18923004509,
+      "cpu_fraction": 0.009369,
+      "memory_fraction": 0.01086
+    },
+    {
+      "collection_id": 6252810661,
+      "task_index": 10,
+      "submit_us": 18822264703,
+      "start_us": 18824790375,
+      "finish_us": 18974892599,
+      "cpu_fraction": 0.009369,
+      "memory_fraction": 0.01086
+    },
+    {
+      "collection_id": 6252810661,
+      "task_index": 11,
+      "submit_us": 18822264705,
+      "start_us": 18824790395,
+      "finish_us": 18974172242,
+      "cpu_fraction": 0.009369,
+      "memory_fraction": 0.01086
+    },
+    {
+      "collection_id": 6252810661,
+      "task_index": 12,
+      "submit_us": 18822264707,
+      "start_us": 18824790415,
+      "finish_us": 18922091301,
+      "cpu_fraction": 0.009369,
+      "memory_fraction": 0.01086
+    },
+    {
+      "collection_id": 6252810661,
+      "task_index": 13,
+      "submit_us": 18822264709,
+      "start_us": 18824790435,
+      "finish_us": 18934671278,
+      "cpu_fraction": 0.009369,
+      "memory_fraction": 0.01086
+    },
+    {
+      "collection_id": 6252810661,
+      "task_index": 14,
+      "submit_us": 18822264711,
+      "start_us": 18824790455,
+      "finish_us": 18936232712,
+      "cpu_fraction": 0.009369,
+      "memory_fraction": 0.01086
+    },
+    {
+      "collection_id": 6252810661,
+      "task_index": 15,
+      "submit_us": 18822264713,
+      "start_us": 18824790475,
+      "finish_us": 18960568356,
+      "cpu_fraction": 0.009369,
+      "memory_fraction": 0.01086
+    },
+    {
+      "collection_id": 6252810661,
+      "task_index": 16,
+      "submit_us": 18822264715,
+      "start_us": 18824790495,
+      "finish_us": 18918241415,
+      "cpu_fraction": 0.009369,
+      "memory_fraction": 0.01086
+    },
+    {
+      "collection_id": 6252814014,
+      "task_index": 0,
+      "submit_us": 18859640391,
+      "start_us": 18861150091,
+      "finish_us": 18960568278,
+      "cpu_fraction": 0.0625,
+      "memory_fraction": 0.01244
+    },
+    {
+      "collection_id": 6252814032,
+      "task_index": 0,
+      "submit_us": 18859657839,
+      "start_us": 18861150102,
+      "finish_us": 18989977695,
+      "cpu_fraction": 0.0625,
+      "memory_fraction": 0.01244
+    },
+    {
+      "collection_id": 6252814057,
+      "task_index": 0,
+      "submit_us": 18860383865,
+      "start_us": 18861887969,
+      "finish_us": 18959771441,
+      "cpu_fraction": 0.0625,
+      "memory_fraction": 0.01244
+    },
+    {
+      "collection_id": 6252814059,
+      "task_index": 0,
+      "submit_us": 18860403790,
+      "start_us": 18861887980,
+      "finish_us": 18955913084,
+      "cpu_fraction": 0.0625,
+      "memory_fraction": 0.01244
+    },
+    {
+      "collection_id": 6252814892,
+      "task_index": 0,
+      "submit_us": 18881631617,
+      "start_us": 18882995614,
+      "finish_us": 18912148605,
+      "cpu_fraction": 0.0,
+      "memory_fraction": 0.0001554
+    },
+    {
+      "collection_id": 6252815191,
+      "task_index": 0,
+      "submit_us": 18895348632,
+      "start_us": 18896758212,
+      "finish_us": 18971144401,
+      "cpu_fraction": 0.009369,
+      "memory_fraction": 0.01112
+    },
+    {
+      "collection_id": 6252815191,
+      "task_index": 1,
+      "submit_us": 18895348634,
+      "start_us": 18896758226,
+      "finish_us": 18971965121,
+      "cpu_fraction": 0.009369,
+      "memory_fraction": 0.01112
+    },
+    {
+      "collection_id": 6252815191,
+      "task_index": 2,
+      "submit_us": 18895348636,
+      "start_us": 18896758246,
+      "finish_us": 18981874688,
+      "cpu_fraction": 0.009369,
+      "memory_fraction": 0.01112
+    },
+    {
+      "collection_id": 6252815191,
+      "task_index": 3,
+      "submit_us": 18895348638,
+      "start_us": 18896758266,
+      "finish_us": 18982615138,
+      "cpu_fraction": 0.009369,
+      "memory_fraction": 0.01112
+    },
+    {
+      "collection_id": 6252815191,
+      "task_index": 4,
+      "submit_us": 18895348640,
+      "start_us": 18896758286,
+      "finish_us": 18971144449,
+      "cpu_fraction": 0.009369,
+      "memory_fraction": 0.01112
+    },
+    {
+      "collection_id": 6252815191,
+      "task_index": 5,
+      "submit_us": 18895348642,
+      "start_us": 18896758306,
+      "finish_us": 19016179234,
+      "cpu_fraction": 0.009369,
+      "memory_fraction": 0.01112
+    },
+    {
+      "collection_id": 6252815191,
+      "task_index": 6,
+      "submit_us": 18895348644,
+      "start_us": 18896758326,
+      "finish_us": 18966767703,
+      "cpu_fraction": 0.009369,
+      "memory_fraction": 0.01112
+    },
+    {
+      "collection_id": 6252815191,
+      "task_index": 7,
+      "submit_us": 18895348646,
+      "start_us": 18896758346,
+      "finish_us": 18974172260,
+      "cpu_fraction": 0.009369,
+      "memory_fraction": 0.01112
+    },
+    {
+      "collection_id": 6252815191,
+      "task_index": 8,
+      "submit_us": 18895348648,
+      "start_us": 18896758366,
+      "finish_us": 18975659292,
+      "cpu_fraction": 0.009369,
+      "memory_fraction": 0.01112
+    },
+    {
+      "collection_id": 6252815191,
+      "task_index": 9,
+      "submit_us": 18895348650,
+      "start_us": 18896758386,
+      "finish_us": 19001966621,
+      "cpu_fraction": 0.009369,
+      "memory_fraction": 0.01112
+    },
+    {
+      "collection_id": 6252815191,
+      "task_index": 10,
+      "submit_us": 18895348652,
+      "start_us": 18896758406,
+      "finish_us": 18992835992,
+      "cpu_fraction": 0.009369,
+      "memory_fraction": 0.01112
+    },
+    {
+      "collection_id": 6252815191,
+      "task_index": 11,
+      "submit_us": 18895348654,
+      "start_us": 18896758426,
+      "finish_us": 18983437802,
+      "cpu_fraction": 0.009369,
+      "memory_fraction": 0.01112
+    },
+    {
+      "collection_id": 6252815191,
+      "task_index": 12,
+      "submit_us": 18895348656,
+      "start_us": 18896758446,
+      "finish_us": 18982615171,
+      "cpu_fraction": 0.009369,
+      "memory_fraction": 0.01112
+    },
+    {
+      "collection_id": 6252815191,
+      "task_index": 14,
+      "submit_us": 18895348660,
+      "start_us": 18896758474,
+      "finish_us": 18969690599,
+      "cpu_fraction": 0.009369,
+      "memory_fraction": 0.01112
+    },
+    {
+      "collection_id": 6252815191,
+      "task_index": 15,
+      "submit_us": 18895348662,
+      "start_us": 18896758494,
+      "finish_us": 18974172422,
+      "cpu_fraction": 0.009369,
+      "memory_fraction": 0.01112
+    },
+    {
+      "collection_id": 6252815191,
+      "task_index": 16,
+      "submit_us": 18895348664,
+      "start_us": 18896758514,
+      "finish_us": 18974172052,
+      "cpu_fraction": 0.009369,
+      "memory_fraction": 0.01112
+    }
+  ],
+  "trace_seconds_per_simulated_second": 5,
+  "min_service_budget": 60,
+  "max_service_budget": 180
+}

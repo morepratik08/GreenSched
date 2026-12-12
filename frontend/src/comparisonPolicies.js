@@ -1,4 +1,14 @@
-export const API_URL = "http://127.0.0.1:8000";
+export const API_URL = (import.meta.env.VITE_API_BASE_URL || "/api").replace(/\/$/, "");
+
+export async function readApiResponse(response) {
+  const data = await response.json().catch(() => null);
+  if (response.ok && data) return data;
+  const detail = data?.detail;
+  if (Array.isArray(detail)) {
+    throw new Error(detail.map(({ loc, msg }) => `${loc.slice(1).join(".") || "Workload"} — ${msg}`).join(". "));
+  }
+  throw new Error(typeof detail === "string" ? detail : `GreenSched API request failed (${response.status})`);
+}
 
 export const POLICY_NAMES = {
   round_robin: "Round Robin",

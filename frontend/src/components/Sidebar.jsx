@@ -53,28 +53,6 @@ function Sidebar({ activePage, setActivePage }) {
         ))}
       </nav>
 
-      <div className="sidebar-bottom">
-
-        <div className="system-status">
-          <div className="status-dot"></div>
-
-          <div>
-            <div className="status-title">
-              System Online
-            </div>
-
-            <div className="status-text">
-              Simulation engine ready
-            </div>
-          </div>
-        </div>
-
-        <div className="sidebar-footer">
-          GreenSched v1.0
-        </div>
-
-      </div>
-
     </aside>
   );
 }

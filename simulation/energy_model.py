@@ -1,3 +1,6 @@
+from math import isfinite
+
+
 class EnergyModel:
     """
     Energy consumption model for GreenSched.
@@ -9,6 +12,16 @@ class EnergyModel:
     # Server power model
     IDLE_POWER_KW = 0.10
     MAX_POWER_KW = 0.50
+
+    def __init__(self, *, idle_power_kw=None, max_power_kw=None, facility_multiplier=1.0):
+        self.idle_power_kw = self.IDLE_POWER_KW if idle_power_kw is None else idle_power_kw
+        self.max_power_kw = self.MAX_POWER_KW if max_power_kw is None else max_power_kw
+        if not (isfinite(self.idle_power_kw) and isfinite(self.max_power_kw)
+                and 0 <= self.idle_power_kw <= self.max_power_kw):
+            raise ValueError("Power limits must be finite with idle power no greater than maximum power")
+        if not isfinite(facility_multiplier) or facility_multiplier < 1:
+            raise ValueError("Facility multiplier must be finite and at least one")
+        self.facility_multiplier = facility_multiplier
 
     def calculate_server_energy(self, server, duration):
         """
@@ -35,9 +48,9 @@ class EnergyModel:
 
         # Linear power model between idle and maximum power.
         power_kw = (
-            self.IDLE_POWER_KW
+            self.idle_power_kw
             + utilization
-            * (self.MAX_POWER_KW - self.IDLE_POWER_KW)
+            * (self.max_power_kw - self.idle_power_kw)
         )
 
         # Convert seconds to hours.
@@ -70,4 +83,4 @@ class EnergyModel:
                 duration
             )
 
-        return total_energy
+        return total_energy * self.facility_multiplier

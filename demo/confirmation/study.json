@@ -1,0 +1,210 @@
+{
+  "seeds": [
+    200,
+    201,
+    202,
+    203,
+    204,
+    205,
+    206,
+    207,
+    208,
+    209
+  ],
+  "servers": 5,
+  "guard": {
+    "urgency_margin_s": 18,
+    "max_queue_age_s": 10
+  },
+  "renewable_edf": {
+    "renewable_threshold": 0.35,
+    "urgency_margin": 18,
+    "mean_grid_delta_wh_per_completed_job": -0.03251541842262024,
+    "worst_on_time_delta_pp": -2.222222222222223,
+    "completion_deficit": 0,
+    "deferral_steps": 638,
+    "meets_validation_guard": false
+  },
+  "on_time_tolerance_pp": 2.0,
+  "references": [
+    "edf",
+    "renewable_edf",
+    "guard_only"
+  ],
+  "models": [
+    {
+      "policy": "ppo_guarded_seed_42",
+      "family": "ppo_guarded",
+      "algorithm": "ppo",
+      "seed": 42,
+      "checkpoint_sha256": "85e25bbca6bf2fa747996cd29c7d93753d677c3488ed3229d6cdb4f20195a8d6",
+      "training_trace_sha256": "bec128c84eaa00d1ea750e4d83a36b809225380e85e0a1db7764bad6009323c6",
+      "training_seconds": 75.49782369998866,
+      "steps_by_workload": {
+        "synthetic": 24011,
+        "borg_train": 26165
+      }
+    },
+    {
+      "policy": "ppo_guarded_seed_43",
+      "family": "ppo_guarded",
+      "algorithm": "ppo",
+      "seed": 43,
+      "checkpoint_sha256": "d475766f4108d7d99ca24fa120570972afe41adda20cc37f09dc7c28b45c1318",
+      "training_trace_sha256": "bec128c84eaa00d1ea750e4d83a36b809225380e85e0a1db7764bad6009323c6",
+      "training_seconds": 71.01377740001772,
+      "steps_by_workload": {
+        "synthetic": 24960,
+        "borg_train": 25216
+      }
+    },
+    {
+      "policy": "ppo_guarded_seed_44",
+      "family": "ppo_guarded",
+      "algorithm": "ppo",
+      "seed": 44,
+      "checkpoint_sha256": "4b8e2903de89e5bcbc1d096f937b53228a9083d08e2d177f48c84d0598fcc373",
+      "training_trace_sha256": "bec128c84eaa00d1ea750e4d83a36b809225380e85e0a1db7764bad6009323c6",
+      "training_seconds": 51.40527220000513,
+      "steps_by_workload": {
+        "borg_train": 22336,
+        "synthetic": 27840
+      }
+    },
+    {
+      "policy": "ppo_guarded_augmented_seed_42",
+      "family": "ppo_guarded_augmented",
+      "algorithm": "ppo",
+      "seed": 42,
+      "checkpoint_sha256": "1115698f8aee486bff7ecfe14e0a1572a03ab2e25f42796215495d45bdb23020",
+      "training_trace_sha256": "bec128c84eaa00d1ea750e4d83a36b809225380e85e0a1db7764bad6009323c6",
+      "training_seconds": 74.6398945999972,
+      "steps_by_workload": {
+        "synthetic": 17559,
+        "borg_train_extended": 18000,
+        "borg_train": 14617
+      }
+    },
+    {
+      "policy": "ppo_guarded_augmented_seed_43",
+      "family": "ppo_guarded_augmented",
+      "algorithm": "ppo",
+      "seed": 43,
+      "checkpoint_sha256": "e6ed1392c0e46d112ecaa62f9553059bb4a12fe256a0a733b743b238ad496121",
+      "training_trace_sha256": "bec128c84eaa00d1ea750e4d83a36b809225380e85e0a1db7764bad6009323c6",
+      "training_seconds": 75.20471290001296,
+      "steps_by_workload": {
+        "synthetic": 17040,
+        "borg_train": 14236,
+        "borg_train_extended": 18900
+      }
+    },
+    {
+      "policy": "ppo_guarded_augmented_seed_44",
+      "family": "ppo_guarded_augmented",
+      "algorithm": "ppo",
+      "seed": 44,
+      "checkpoint_sha256": "52ec6ad6d386022c45faf87e825e6da62b6ae6bff340704c824c5ddd17bca1c1",
+      "training_trace_sha256": "bec128c84eaa00d1ea750e4d83a36b809225380e85e0a1db7764bad6009323c6",
+      "training_seconds": 79.92220619998989,
+      "steps_by_workload": {
+        "borg_train": 11416,
+        "synthetic": 22560,
+        "borg_train_extended": 16200
+      }
+    },
+    {
+      "policy": "dqn_guarded_augmented_seed_42",
+      "family": "dqn_guarded_augmented",
+      "algorithm": "dqn",
+      "seed": 42,
+      "checkpoint_sha256": "24436857a20d04b036dc6499ff1cbe529bb0ffe3cba89fecd5b0d807983e66e7",
+      "training_trace_sha256": "bec128c84eaa00d1ea750e4d83a36b809225380e85e0a1db7764bad6009323c6",
+      "training_seconds": 66.08725280000363,
+      "steps_by_workload": {
+        "synthetic": 17559,
+        "borg_train_extended": 18000,
+        "borg_train": 14617
+      }
+    },
+    {
+      "policy": "dqn_guarded_augmented_seed_43",
+      "family": "dqn_guarded_augmented",
+      "algorithm": "dqn",
+      "seed": 43,
+      "checkpoint_sha256": "ee74f192e120ba8c07028d39df611abb6e0b7507c6bcb0da3bd153c738d5e89c",
+      "training_trace_sha256": "bec128c84eaa00d1ea750e4d83a36b809225380e85e0a1db7764bad6009323c6",
+      "training_seconds": 58.595109099987894,
+      "steps_by_workload": {
+        "synthetic": 17040,
+        "borg_train": 14236,
+        "borg_train_extended": 18900
+      }
+    },
+    {
+      "policy": "dqn_guarded_augmented_seed_44",
+      "family": "dqn_guarded_augmented",
+      "algorithm": "dqn",
+      "seed": 44,
+      "checkpoint_sha256": "76d9f2d76154905de8b5c3d7ea3091d0fe2cfe314609a1dcb1b216e07eff127d",
+      "training_trace_sha256": "bec128c84eaa00d1ea750e4d83a36b809225380e85e0a1db7764bad6009323c6",
+      "training_seconds": 68.55233289999887,
+      "steps_by_workload": {
+        "borg_train": 11416,
+        "synthetic": 22560,
+        "borg_train_extended": 16200
+      }
+    }
+  ],
+  "borg": {
+    "window": {
+      "split": "confirmation",
+      "start_us": 18000000000,
+      "arrival_end_us": 18900000000,
+      "observation_end_us": 20600000000
+    },
+    "filter_counts": {
+      "candidates": 242,
+      "incomplete_or_repeated_lifecycle": 45,
+      "collection_overlaps_splits": 97,
+      "included": 100
+    },
+    "workload_sha256": "50a6e5fd178548395b9e6dc33eb0a383d33d45df005b5c50ef34b90c9df41d17",
+    "source_shard_sha256": [
+      "eae977d521bc6ed5d8deef56f1e06009d41844d4eb9a7e308e610d68e1b10f18",
+      "c122f250cf1f9817dc722a5b7457eb5caf122619accfada078de66d40f311501",
+      "3534b71a7c6a3952f192485c4726119ff8d904fc2d7b828b8d96987db4aab767",
+      "23b3df1b0e6c06d56c0cb28359635931bd0bbb7e584423537e23104580c56740"
+    ]
+  },
+  "code_sha256": {
+    "evaluation/borg_workloads.py": "87f627b75eb35b6451b6b93eb09659c32c0e9665af0898f8b50a3cd65b2cf3b3",
+    "evaluation/confirmation.py": "b893128d716eb8c0ca895993ffe2972d06bdd612699e4d07ea5372cf1fbba705",
+    "evaluation/model_improvement.py": "0d11bd751e569ff85c9e78c4c63ab840b9af8a1916b11daba8fc72c727bb5fe2",
+    "evaluation/ppo_evaluation.py": "4f1e66417a0e54c54d076b12aa3ae1f396b1dfe583642781c81071bf5d3241c6",
+    "evaluation/synthetic_heuristics.py": "ab64c23477aeab8a1ac977cdb4e76edd32b0d46b311000ae85cd864857d36da1",
+    "evaluation/wait_guard_validation.py": "474e8060eae07ca57e0e7ed2f66f552ea2266df29187d930d5988fdd2a4b6aa9",
+    "rl/datacenter_env.py": "21aa5108b33777eac38c5c36b027e532ff96b6b4919ef18bd3ec264ceb295982",
+    "environment/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "environment/datacenter.py": "554b7fdceb3fbfcc683ff493da3784f8c7a6e6cfa3a057427cc06f8f488c6f93",
+    "environment/job.py": "4792efc82580be63991d09843f1aff52e180bf78af206b66179757a1fef47579",
+    "environment/server.py": "e05ad8dbbc4e23b2c009e336739cc56fd98ed5ed37fca2545ede0c5fd057f8cf",
+    "schedulers/base.py": "64ce0daa1cf22905269d05279f76cfe411375f3a5c4b928c232cfdd24d45d4de",
+    "schedulers/dispatch_guard.py": "a4144426afddac06d16e9603b56af63d35ceb3436ce831cd2938b7bb523d1997",
+    "schedulers/edf.py": "d615201ef3fe836f3761367ab97156d6cd5f1495da72801d26e1887cf0c9d15e",
+    "schedulers/greedy.py": "0e59408cd6530f1329e920a020f95767790445657ed2192d37ed7b1f83ee1568",
+    "schedulers/round_robin.py": "45da55d3235cd2df2b8b8e61df175a173e18b448a6181838cd7ba3d8890e297a",
+    "simulation/energy_model.py": "0563d9f83f7511f142b3fdd921a1645a60ae3f0f30b377260de459f080eb28a9",
+    "simulation/job_generator.py": "a1a7d82f4b10751dd328f14b2dc64959a4664d3a4a42934fd52d367e64becfc2",
+    "simulation/renewable_model.py": "6f13926abe713b1c6e14062f1084a745ed98de14517790aab6f7df4aa8c7e86b",
+    "simulation/simulator.py": "c15dd883c5d57ae88d8f408e5ed3f61399d9e9cff615635f5854e1379d20c2a8",
+    "simulation/trace_workload.py": "14a353160dbe09195bee8b7a85483f225dfbff0a6971d8f5609ebe954b88ae92"
+  },
+  "python": "3.12.8",
+  "packages": {
+    "gymnasium": "1.3.0",
+    "numpy": "2.5.3",
+    "stable-baselines3": "2.9.0",
+    "torch": "2.14.0"
+  }
+}

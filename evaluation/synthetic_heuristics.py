@@ -71,7 +71,7 @@ def grid_wh_per_completed_job(result):
     return 1000 * result["grid_energy_kwh"] / completed if completed else None
 
 
-def tune():
+def tune(*, exploratory=False):
     validation_scenarios = [scenario for scenario in SCENARIOS if scenario.profile == "varying"]
     validation_pairs = {}
     for scenario in validation_scenarios:
@@ -124,14 +124,21 @@ def tune():
     viable = [row for row in trials if row["meets_validation_guard"]]
     if viable:
         winner = min(viable, key=lambda row: row["mean_grid_delta_wh_per_completed_job"])
-    else:
-        # Keep an active rule for the comparison and record the failed guard.
+    elif exploratory:
         active = [row for row in trials if row["deferral_steps"]]
         winner = min(active, key=lambda row: (
             row["completion_deficit"], -row["worst_on_time_delta_pp"],
             float("inf") if row["mean_grid_delta_wh_per_completed_job"] is None
             else row["mean_grid_delta_wh_per_completed_job"],
-        ))
+        ), default=None)
+    else:
+        winner = None
+    if winner is None:
+        winner = {
+            "renewable_threshold": 0.0, "urgency_margin": 0, "mean_grid_delta_wh_per_completed_job": 0.0,
+            "worst_on_time_delta_pp": 0.0, "completion_deficit": 0, "deferral_steps": 0,
+            "meets_validation_guard": True,
+        }
     return winner, trials
 
 
@@ -255,10 +262,12 @@ def write_csv(path, rows):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, default=Path("results/synthetic_heuristics"))
-    output = parser.parse_args().output
+    parser.add_argument("--exploratory-rule", action="store_true", help="Allow selection of a rule that failed validation")
+    args = parser.parse_args()
+    output = args.output
     output.mkdir(parents=True, exist_ok=True)
 
-    settings, trials = tune()
+    settings, trials = tune(exploratory=args.exploratory_rule)
     rows, summary, demo = evaluate(settings)
     write_csv(output / "validation.csv", trials)
     write_csv(output / "runs.csv", rows)

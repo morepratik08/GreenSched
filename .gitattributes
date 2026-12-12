@@ -1,0 +1,2 @@
+demo/confirmation/*.json text eol=lf
+demo/checkpoints/*.zip binary

@@ -3,7 +3,9 @@
 import random
 from math import ceil
 
-from evaluation.synthetic_heuristics import HORIZON, SCENARIOS, workload
+from environment.runtime_model import HardwareProfile, RuntimeModel
+from evaluation.synthetic_heuristics import HORIZON, JOB_COUNT, SCENARIOS
+from simulation.job_generator import generate_jobs
 from simulation.renewable_model import RenewableEnergyModel
 
 
@@ -12,26 +14,32 @@ LONG_TRACE_JOBS_PER_EPISODE = 120
 
 
 class TrainingWorkloads:
-    def __init__(self, trace, *, extended_borg=False):
-        if trace.split != "train":
+    def __init__(self, trace, *, extended_borg=False, synthetic_hardware=False):
+        if synthetic_hardware and (trace is not None or extended_borg):
+            raise ValueError("Hardware training requires synthetic workloads until trace calibration is available")
+        if not synthetic_hardware and (trace is None or trace.split != "train"):
             raise ValueError("Policy training requires the Borg training split")
         required_jobs = LONG_TRACE_JOBS_PER_EPISODE if extended_borg else TRACE_JOBS_PER_EPISODE
-        if len(trace.tasks) < required_jobs:
+        if trace is not None and len(trace.tasks) < required_jobs:
             raise ValueError(f"Policy training needs at least {required_jobs} Borg tasks")
         self.trace = trace
         self.extended_borg = extended_borg
+        self.synthetic_hardware = synthetic_hardware
 
     def __call__(self, seed):
         rng = random.Random(seed)
-        if rng.randrange(2) == 0:
+        if self.synthetic_hardware or rng.randrange(2) == 0:
             scenario = rng.choice(SCENARIOS)
             # Keep the workload seeds distinct from the synthetic study splits.
-            jobs = workload(scenario, seed=rng.randrange(100_000, 2**32))
+            jobs = generate_jobs(JOB_COUNT, seed=rng.randrange(100_000, 2**32), arrival_interval=scenario.arrival_interval,
+                                 deadline_offset=scenario.deadline_offset, hardware_runtime=self.synthetic_hardware)
+            renewable = RenewableEnergyModel(scenario.renewable_fraction, phase=rng.randrange(60) if self.synthetic_hardware else 0)
             return {
                 "jobs": jobs,
                 "horizon": HORIZON,
-                "renewable_model": RenewableEnergyModel(scenario.renewable_fraction),
-                "workload_source": "synthetic",
+                "renewable_model": renewable,
+                "workload_source": "synthetic_hardware" if self.synthetic_hardware else "synthetic",
+                **({"runtime_model": RuntimeModel(HardwareProfile())} if self.synthetic_hardware else {}),
             }
 
         block_seed = rng.getrandbits(64)

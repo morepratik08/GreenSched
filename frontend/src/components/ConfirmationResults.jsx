@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { API_URL, POLICY_NAMES } from "../comparisonPolicies";
+import { API_URL, POLICY_NAMES, readApiResponse } from "../comparisonPolicies";
 
 function changeLabel(value, unit) {
   if (value === null) return "—";
@@ -8,7 +8,7 @@ function changeLabel(value, unit) {
 }
 
 export default function ConfirmationResults() {
-  const [rows, setRows] = useState(null);
+  const [snapshot, setSnapshot] = useState(null);
   const [error, setError] = useState("");
 
   useEffect(() => {
@@ -16,11 +16,7 @@ export default function ConfirmationResults() {
     async function loadResults() {
       try {
         const response = await fetch(`${API_URL}/benchmark/confirmation`, { signal: controller.signal });
-        if (!response.ok) {
-          const { detail } = await response.json();
-          throw new Error(detail || "Could not load the confirmation results.");
-        }
-        setRows(await response.json());
+        setSnapshot(await readApiResponse(response));
       } catch (error) {
         if (!controller.signal.aborted) setError(error.message);
       }
@@ -31,15 +27,15 @@ export default function ConfirmationResults() {
 
   return (
     <section className="simulation-card saved-replay" aria-labelledby="confirmation-title">
-      <h3 id="confirmation-title">Phase 5C benchmark results</h3>
+      <h3 id="confirmation-title">Archived Phase 5C benchmark</h3>
       <p>
-        All nine checkpoints evaluated against immediate EDF across 100 matched synthetic and Borg cases.
+        Nine checkpoints evaluated against immediate EDF across 100 matched cases with fixed runtime and single dispatch.
         To pass, a checkpoint had to preserve completions and stay within two percentage points of EDF’s
         on-time rate in every scenario.
       </p>
       {error && <p className="error-message" role="alert">{error}</p>}
-      {!rows && !error && <p role="status">Loading benchmark results…</p>}
-      {rows && (
+      {!snapshot && !error && <p role="status">Loading benchmark results…</p>}
+      {snapshot && (
         <div className="table-container">
           <table aria-label="Confirmation results by training seed">
             <thead>
@@ -53,7 +49,7 @@ export default function ConfirmationResults() {
               </tr>
             </thead>
             <tbody>
-              {rows.map((row) => (
+              {snapshot.rows.map((row) => (
                 <tr key={`${row.family}-${row.seed}`}>
                   <th scope="row">{POLICY_NAMES[row.family]}</th>
                   <td>{row.seed}</td>
